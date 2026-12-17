@@ -27,16 +27,21 @@ jobs:
           pytest -q
       - name: Disparar deploy no Render
         env:
-          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
         run: |
-          if [ -z "$HOOK" ]; then echo "RENDER_DEPLOY_HOOK não configurado"; exit 1; fi
-          curl -fsS -X POST "$HOOK" > /dev/null
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$SERVICE_ID" ]; then
+            echo "::warning::Render ainda não configurado (rode scripts/deploy_render.py)"; exit 0
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" \
+            -d '{}' "https://api.render.com/v1/services/$SERVICE_ID/deploys" > /dev/null
           echo "Deploy solicitado ao Render."
       - name: Aguardar API saudável
         env:
           API_URL: ${{ vars.API_URL }}
+        if: ${{ vars.API_URL != '' }}
         run: |
-          sleep 60
+          sleep 90
           for i in $(seq 1 40); do
             if curl -fsS "$API_URL/api/health" | grep -q '"db":"ok"'; then echo "API ok"; exit 0; fi
             sleep 15

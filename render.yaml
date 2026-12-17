@@ -10,7 +10,7 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
-    autoDeploy: false   # deploy disparado pelo GitHub Actions (deploy hook) após os testes
+    autoDeploy: false   # deploy disparado pelo GitHub Actions (API do Render) após os testes
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
