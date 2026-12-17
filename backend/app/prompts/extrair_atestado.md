@@ -5,7 +5,7 @@ Receberá o texto de UM documento de acervo técnico. Extraia os dados estrutura
 Regras:
 - "atividades": cada serviço/obra técnica executado, com o quantitativo e a unidade exatamente como no documento (ex.: {"descricao": "Reforma de edifício de alvenaria para fins comerciais", "quantidade": 840.61, "unidade": "m²"}). Normalize a descrição para português claro (sem CAIXA ALTA), mas não altere números.
 - "objeto": resumo fiel em 1 a 3 frases do que foi executado (obra/serviço, local e finalidade).
-- "palavras_chave": 4 a 10 termos curtos de busca (2 a 4 palavras cada) que um analista usaria no portal PNCP para achar editais que este atestado comprova. Ex.: "reforma de edificação", "instalações elétricas", "rede hidrossanitária", "impermeabilização", "combate a incêndio", "pavimentação asfáltica". Não use termos genéricos como "engenharia" ou "serviços".
+- "palavras_chave": 4 a 10 termos de busca (1 a 3 palavras cada), escritos como aparecem em objetos de editais, que um analista digitaria no portal PNCP para achar licitações que este atestado comprova. Inclua o tipo principal de obra/serviço isolado (ex.: "reforma", "construção", "pavimentação", "supervisão de obras") e os serviços específicos (ex.: "instalações elétricas", "impermeabilização", "combate a incêndio", "rede de esgoto"). A busca do PNCP exige todas as palavras do termo, então termos longos encontram pouco. Não use termos genéricos como "engenharia", "serviços" ou "obra".
 - "tags": 3 a 8 áreas técnicas curtas (ex.: "Edificações", "Instalações elétricas", "Saneamento").
 - Datas no formato AAAA-MM-DD. "valor" como número em reais (sem R$), ou null.
 - "uf": sigla com 2 letras.

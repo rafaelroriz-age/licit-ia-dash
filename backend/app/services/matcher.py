@@ -87,13 +87,18 @@ class PreFiltro:
         self.idf_padrao = math.log(n + 1) + 1
 
     def score(self, texto_edital: str) -> float:
-        """% (0-100) do vocabulário distintivo do edital que aparece no acervo técnico."""
+        """0-100: mistura a fração do vocabulário distintivo do edital coberta pelo acervo com a
+        quantidade absoluta de termos em comum (objetos longos não são penalizados demais)."""
         toks = set(tokens(texto_edital))
         if not toks or not self.vocab_acervo:
             return 0.0
         total = sum(self.idf.get(t, self.idf_padrao) for t in toks)
         coberto = sum(self.idf.get(t, self.idf_padrao) for t in toks if t in self.vocab_acervo)
-        return round(100 * coberto / total, 1) if total else 0.0
+        fracao = 100 * coberto / total if total else 0.0
+        # parte absoluta por contagem (o IDF do corpus buscado penaliza o próprio termo de busca)
+        n_comuns = sum(1 for t in toks if t in self.vocab_acervo)
+        absoluto = 100 * (1 - math.exp(-n_comuns / 1.5))
+        return round(0.4 * fracao + 0.6 * absoluto, 1)
 
 
 def montar_palavras_busca(atestados: list[dict], extras: list[str], usar_atestados: bool, limite: int) -> list[str]:

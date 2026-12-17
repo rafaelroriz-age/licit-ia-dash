@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     pncp_timeout_s: float = 40.0
     max_upload_mb: int = 20
     max_paginas_ocr_atestado: int = 20
-    max_paginas_ocr_edital: int = 30
+    max_paginas_ocr_edital: int = 12
 
     @property
     def cors_list(self) -> list[str]:
