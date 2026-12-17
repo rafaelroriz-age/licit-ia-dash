@@ -50,11 +50,12 @@ Sem `DATABASE_URL`, o backend usa SQLite local (`backend/local.db`).
 | Tarefa | Como |
 | --- | --- |
 | Deploy do frontend | automático a cada merge na `main` que altere `frontend/` |
-| Deploy do backend | automático a cada merge na `main` que altere `backend/` (testes → deploy hook do Render) |
+| Deploy do backend | automático a cada merge na `main` que altere `backend/` (testes → API do Render) |
 | Busca diária | workflow `cron-sync.yml` (07:00); manual em Actions → "Run workflow" |
 | Trocar a senha | gere o hash: `python -c "import bcrypt;print(bcrypt.hashpw(b'NOVA', bcrypt.gensalt()).decode())"` e atualize `ADMIN_PASSWORD_HASH` no Render (Environment) |
 | Trocar a chave/modelo da IA | `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` no Render |
 | Ajustar a IA | prompts versionados em `backend/app/prompts/*.md` |
+| Criar/atualizar o serviço no Render | `python scripts/deploy_render.py` (lê o `.env`) |
 | Recarregar CATs locais | `python scripts/seed_atestados.py --api <API_URL>` |
 | Teste ponta a ponta | `python scripts/smoke_test.py --api <API_URL> [--sync]` |
 
