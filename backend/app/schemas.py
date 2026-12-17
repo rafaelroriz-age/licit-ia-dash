@@ -193,7 +193,7 @@ class PerfilIn(BaseModel):
     palavras_excluidas: list[str] = []
     usar_palavras_atestados: bool = True
     score_minimo: int = Field(default=70, ge=0, le=100)
-    pre_score_minimo: int = Field(default=20, ge=0, le=100)
+    pre_score_minimo: int = Field(default=25, ge=0, le=100)
     max_palavras_busca: int = Field(default=20, ge=1, le=40)
     max_analises_por_sync: int = Field(default=15, ge=0, le=60)
 

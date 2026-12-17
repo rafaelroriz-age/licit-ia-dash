@@ -155,7 +155,7 @@ class PerfilBusca(Base):
     palavras_excluidas: Mapped[list] = mapped_column(JSON, default=list)
     usar_palavras_atestados: Mapped[bool] = mapped_column(Boolean, default=True)
     score_minimo: Mapped[int] = mapped_column(Integer, default=70)
-    pre_score_minimo: Mapped[int] = mapped_column(Integer, default=20)
+    pre_score_minimo: Mapped[int] = mapped_column(Integer, default=25)
     max_palavras_busca: Mapped[int] = mapped_column(Integer, default=20)
     max_analises_por_sync: Mapped[int] = mapped_column(Integer, default=15)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, onupdate=agora)
