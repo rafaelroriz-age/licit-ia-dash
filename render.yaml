@@ -1,0 +1,32 @@
+# Documentação do serviço no Render (plano gratuito).
+# O serviço foi criado via API do Render; este arquivo também permite recriá-lo como Blueprint.
+services:
+  - type: web
+    name: licit-ia-api
+    runtime: python
+    plan: free
+    region: virginia
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: false   # deploy disparado pelo GitHub Actions (deploy hook) após os testes
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DEEPSEEK_MODEL
+        value: deepseek-flash
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: CORS_ORIGINS
+        value: https://rafaelroriz-age.github.io
+      - key: DATABASE_URL
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CRON_TOKEN
+        sync: false

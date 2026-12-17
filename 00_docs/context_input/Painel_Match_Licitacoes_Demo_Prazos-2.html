@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Painel Match Licitações IA — Demonstração</title>
+<style>
+:root{
+  --bg:#eef2f5; --panel:#ffffff; --text:#17212b; --muted:#66737f;
+  --primary:#087f82; --primary-dark:#075f62; --accent:#f39a1e;
+  --green:#198754; --yellow:#c98500; --red:#c83d3d; --line:#d9e0e5;
+  --shadow:0 10px 28px rgba(22,35,48,.08);
+}
+*{box-sizing:border-box} body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
+button,input,textarea,select{font:inherit}
+.topbar{background:linear-gradient(110deg,#063d48,#087f82 68%,#0a6b73);color:#fff;padding:22px 30px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.topbar-inner{max-width:1450px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}
+.brand small{display:block;letter-spacing:.14em;text-transform:uppercase;opacity:.82;font-weight:700}.brand h1{margin:5px 0 3px;font-size:28px}.brand p{margin:0;opacity:.86}
+.status-live{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.13);padding:10px 14px;border-radius:999px;font-weight:700}.dot{width:10px;height:10px;background:#49dc91;border-radius:50%;box-shadow:0 0 0 5px rgba(73,220,145,.17)}
+.page{max-width:1450px;margin:24px auto;padding:0 22px 40px}.grid-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:18px}
+.kpi{background:var(--panel);border-radius:13px;padding:17px 18px;box-shadow:var(--shadow);border-left:4px solid var(--primary)}.kpi:nth-child(2){border-color:var(--accent)}.kpi:nth-child(3){border-color:var(--green)}.kpi:nth-child(4){border-color:var(--yellow)}.kpi:nth-child(5){border-color:var(--red)}
+.kpi span{color:var(--muted);font-size:12px;font-weight:800;text-transform:uppercase}.kpi strong{display:block;font-size:29px;margin-top:6px}.kpi em{font-style:normal;color:var(--muted);font-size:12px}
+.workflow{display:grid;grid-template-columns:1.15fr 1.35fr 1.5fr;gap:18px;align-items:start}.panel{background:var(--panel);border-radius:15px;box-shadow:var(--shadow);overflow:hidden}.panel-head{display:flex;align-items:center;justify-content:space-between;padding:17px 19px;border-bottom:1px solid var(--line)}
+.title-wrap{display:flex;gap:11px;align-items:center}.step{width:31px;height:31px;border-radius:50%;display:grid;place-items:center;background:var(--primary);color:#fff;font-weight:900}.panel h2{font-size:18px;margin:0}.panel-sub{font-size:12px;color:var(--muted);margin-top:3px}.panel-body{padding:18px}
+.badge{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:900}.badge.green{background:#e6f5ed;color:#117344}.badge.blue{background:#e6f3f4;color:#06696c}.badge.yellow{background:#fff1d3;color:#8b5c00}.badge.red{background:#fde7e7;color:#a82727}
+.cert-card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:#fbfcfd}.cert-top{display:flex;justify-content:space-between;gap:12px}.cert-title{font-weight:900}.cert-meta{font-size:12px;color:var(--muted);margin:4px 0 10px}.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{background:#edf4f5;color:#095e62;border:1px solid #cfe3e4;padding:5px 8px;border-radius:7px;font-size:11px;font-weight:800}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.metric{background:#f3f6f8;border-radius:9px;padding:9px}.metric span{font-size:10px;color:var(--muted);display:block}.metric strong{font-size:13px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:11px}.field{margin-bottom:12px}.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}.field input,.field textarea,.field select{width:100%;border:1px solid #cfd8de;border-radius:9px;padding:10px 11px;background:#fff}.field textarea{resize:vertical;min-height:165px}.btns{display:flex;gap:9px;flex-wrap:wrap}.btn{border:none;border-radius:9px;padding:10px 14px;font-weight:900;cursor:pointer}.btn.primary{background:var(--primary);color:#fff}.btn.primary:hover{background:var(--primary-dark)}.btn.ghost{background:#edf1f3;color:#31404c}.btn.orange{background:var(--accent);color:#222}
+.score-box{display:grid;grid-template-columns:125px 1fr;gap:18px;align-items:center}.score-ring{--p:87;width:118px;height:118px;border-radius:50%;background:conic-gradient(var(--green) calc(var(--p)*1%),#e7ecef 0);display:grid;place-items:center;position:relative}.score-ring:before{content:"";position:absolute;width:88px;height:88px;border-radius:50%;background:#fff}.score-ring strong{position:relative;font-size:28px}.score-ring small{position:absolute;top:72px;font-size:10px;color:var(--muted);z-index:2}.result-title h3{margin:0 0 7px}.result-title p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}.decision{margin-top:12px;padding:11px;border-radius:10px;background:#e9f6ef;color:#146c43;font-weight:900;text-align:center}
+.requirement{padding:11px 0;border-bottom:1px solid var(--line)}.req-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.req-name{font-weight:800}.bar{height:7px;background:#e6ebee;border-radius:10px;overflow:hidden;margin-top:7px}.bar i{height:100%;display:block;background:var(--green);border-radius:10px}.bar.warn i{background:var(--yellow)}.bar.bad i{background:var(--red)}.evidence{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4}
+.alert{margin-top:14px;border-left:4px solid var(--yellow);background:#fff7e6;padding:11px 12px;border-radius:8px;font-size:12px}.matrix{margin-top:18px;background:var(--panel);border-radius:15px;box-shadow:var(--shadow);overflow:hidden}.table-wrap{overflow:auto}.matrix table{width:100%;border-collapse:collapse;min-width:1050px}.matrix th,.matrix td{padding:12px 13px;border-bottom:1px solid var(--line);font-size:12px;text-align:left}.matrix th{background:#f1f5f7;font-size:11px;text-transform:uppercase;color:#53616c}.center{text-align:center!important}.check{font-weight:900;color:var(--green)}.partial{font-weight:900;color:var(--yellow)}.no{font-weight:900;color:var(--red)}
+.footer-note{font-size:11px;color:var(--muted);margin-top:13px;line-height:1.5}.hidden{display:none}
+.deadline-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.deadline-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfcfd}.deadline-card span{display:block;font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase}.deadline-card strong{display:block;font-size:17px;margin-top:6px}.deadline-card em{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:4px}.countdown{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px;padding:15px 16px;border-radius:12px;background:#e9f6ef;border-left:5px solid var(--green)}.countdown strong{font-size:24px}.timeline{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:16px}.timeline-item{position:relative;text-align:center;padding-top:17px}.timeline-item:before{content:"";position:absolute;top:5px;left:50%;width:10px;height:10px;border-radius:50%;background:var(--primary);transform:translateX(-50%);z-index:2}.timeline-item:after{content:"";position:absolute;top:9px;left:50%;width:100%;height:2px;background:#cfd8de;z-index:1}.timeline-item:last-child:after{display:none}.timeline-item b{display:block;font-size:11px}.timeline-item small{display:block;color:var(--muted);font-size:10px;margin-top:4px}.priority-high{background:#fdeaea!important;border-left-color:var(--red)!important;color:#9e2828}.priority-mid{background:#fff7e6!important;border-left-color:var(--yellow)!important;color:#8b5c00}@media(max-width:850px){.deadline-grid{grid-template-columns:1fr 1fr}.timeline{grid-template-columns:1fr 1fr 1fr}.timeline-item:after{display:none}}@media(max-width:620px){.deadline-grid{grid-template-columns:1fr}.timeline{grid-template-columns:1fr 1fr}.countdown{align-items:flex-start;flex-direction:column}}
+@media(max-width:1100px){.grid-kpis{grid-template-columns:repeat(2,1fr)}.workflow{grid-template-columns:1fr}.topbar-inner{align-items:flex-start}.score-box{grid-template-columns:110px 1fr}}
+@media(max-width:620px){.grid-kpis{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.page{padding:0 12px 30px}.topbar{padding:18px}.topbar-inner{display:block}.status-live{margin-top:15px;width:max-content}.brand h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><div class="brand"><small>Demonstração operacional</small><h1>Match Licitações IA</h1><p>Relacionamento entre atestados técnicos e requisitos de editais públicos</p></div><div class="status-live"><span class="dot"></span> Ambiente de demonstração</div></div></header>
+<main class="page">
+  <section class="grid-kpis">
+    <div class="kpi"><span>Atestados cadastrados</span><strong>05</strong><em>Base inicial analisada</em></div>
+    <div class="kpi"><span>Editais monitorados</span><strong>28</strong><em>Exemplo de operação</em></div>
+    <div class="kpi"><span>Alta aderência</span><strong>05</strong><em>Score acima de 90%</em></div>
+    <div class="kpi"><span>Com ressalvas</span><strong>04</strong><em>Score entre 70% e 89%</em></div>
+    <div class="kpi"><span>Baixa aderência</span><strong>03</strong><em>Score abaixo de 70%</em></div>
+    <div class="kpi"><span>Recebendo propostas</span><strong>12</strong><em>Período ainda aberto</em></div>
+  </section>
+
+  <section class="workflow">
+    <article class="panel">
+      <div class="panel-head"><div class="title-wrap"><span class="step">1</span><div><h2>Base de atestados</h2><div class="panel-sub">Acervo técnico disponível</div></div></div><span class="badge blue">CAT/CREA</span></div>
+      <div class="panel-body">
+        <div class="cert-card">
+          <div class="cert-top"><div><div class="cert-title">CAT 225570/2026</div><div class="cert-meta">CAGEPA • KL Serviços de Engenharia S.A.</div></div><span class="badge green">Válido</span></div>
+          <div class="tags"><span class="tag">Consultoria</span><span class="tag">Gerenciamento</span><span class="tag">Supervisão</span><span class="tag">Saneamento</span><span class="tag">Obras públicas</span></div>
+          <div class="metrics"><div class="metric"><span>Valor contratual atualizado</span><strong>R$ 12,39 milhões</strong></div><div class="metric"><span>Valor da obra</span><strong>R$ 195,87 milhões</strong></div><div class="metric"><span>Extensão de adutora</span><strong>187,6 km</strong></div><div class="metric"><span>Capacidade de tratamento</span><strong>550,83 l/s</strong></div></div>
+        </div>
+        <div class="cert-card"><div class="cert-top"><div><div class="cert-title">CAT 381678/2025</div><div class="cert-meta">PDP Aquiraz • Gestão da informação</div></div><span class="badge green">Válido</span></div><div class="tags"><span class="tag">Dados</span><span class="tag">Metadados</span><span class="tag">Tecnologia</span></div></div>
+        <div class="cert-card"><div class="cert-top"><div><div class="cert-title">CAT 346781/2024</div><div class="cert-meta">Malha D'Água • Gerenciamento de projetos</div></div><span class="badge green">Válido</span></div><div class="tags"><span class="tag">PMBOK</span><span class="tag">Projetos</span><span class="tag">Riscos</span><span class="tag">Prazo</span><span class="tag">Custo</span></div></div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head"><div class="title-wrap"><span class="step">2</span><div><h2>Edital em análise</h2><div class="panel-sub">Simulação de leitura e cruzamento</div></div></div><span class="badge yellow">PNCP</span></div>
+      <div class="panel-body">
+        <div class="form-row"><div class="field"><label>Órgão</label><input value="Agência Estadual de Infraestrutura" /></div><div class="field"><label>Modalidade</label><select><option>Concorrência eletrônica</option></select></div></div>
+        <div class="form-row"><div class="field"><label>Início da apresentação de proposta</label><input id="proposalStart" type="datetime-local" value="2026-07-29T08:00" onchange="atualizarPrazo()" /></div><div class="field"><label>Fim da apresentação de proposta</label><input id="proposalEnd" type="datetime-local" value="2026-08-12T09:00" onchange="atualizarPrazo()" /></div></div>
+        <div class="field"><label>Título do edital</label><input value="Contratação de consultoria para gerenciamento e supervisão de obras de saneamento" /></div>
+        <div class="field"><label>Objeto e requisitos técnicos</label><textarea id="editalText">Contratação de empresa especializada para prestação de serviços técnicos de consultoria, gerenciamento, supervisão e apoio técnico às obras de implantação de sistema de abastecimento de água. Exige experiência em obras públicas de saneamento, adutoras, estações elevatórias, reservatórios, planejamento, controle de prazo, custos, riscos e gerenciamento de projetos.</textarea></div>
+        <div class="btns"><button class="btn primary" onclick="analisar()">Analisar aderência</button><button class="btn ghost" onclick="carregarExemplo2()">Carregar exemplo crítico</button><button class="btn orange" onclick="window.print()">Imprimir análise</button></div>
+        <div class="footer-note">Demonstração: a análise usa os dados previamente estruturados dos atestados. Não consulta o PNCP em tempo real.</div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head"><div class="title-wrap"><span class="step">3</span><div><h2>Resultado da aderência</h2><div class="panel-sub">Score, evidências e lacunas</div></div></div><span id="resultBadge" class="badge green">Alta aderência</span></div>
+      <div class="panel-body">
+        <div class="score-box"><div id="scoreRing" class="score-ring" style="--p:94"><strong id="scoreValue">94%</strong><small>ADERÊNCIA</small></div><div class="result-title"><h3 id="resultTitle">Pode participar</h3><p id="resultText">Os principais requisitos técnicos possuem evidência compatível no acervo apresentado.</p><div id="decisionBox" class="decision">RECOMENDAÇÃO: AVANÇAR PARA ANÁLISE JURÍDICA E QUANTITATIVA</div></div></div>
+        <div id="requirements">
+          <div class="requirement"><div class="req-top"><span class="req-name">Consultoria técnica</span><span class="badge green">100%</span></div><div class="bar"><i style="width:100%"></i></div><div class="evidence">Evidência: CAT 225570/2026 — serviços técnicos especializados de consultoria.</div></div>
+          <div class="requirement"><div class="req-top"><span class="req-name">Gerenciamento e supervisão</span><span class="badge green">100%</span></div><div class="bar"><i style="width:100%"></i></div><div class="evidence">Evidência: gerenciamento e supervisão das obras do Sistema Adutor Transparaíba.</div></div>
+          <div class="requirement"><div class="req-top"><span class="req-name">Saneamento e adutoras</span><span class="badge green">96%</span></div><div class="bar"><i style="width:96%"></i></div><div class="evidence">Evidência: sistema de abastecimento, adução de água, estações elevatórias e reservatórios.</div></div>
+          <div class="requirement"><div class="req-top"><span class="req-name">Gerenciamento de projetos</span><span class="badge green">92%</span></div><div class="bar"><i style="width:92%"></i></div><div class="evidence">Evidência complementar: CAT 346781/2024 — práticas PMBOK, prazo, custo, risco e comunicação.</div></div>
+          <div class="requirement"><div class="req-top"><span class="req-name">Quantitativo mínimo específico</span><span class="badge yellow">70%</span></div><div class="bar warn"><i style="width:70%"></i></div><div class="evidence">Necessário comparar os quantitativos exatos exigidos no edital com os valores registrados no atestado.</div></div>
+        </div>
+        <div class="alert"><strong>Risco principal:</strong> confirmar se o edital exige experiência em percentual mínimo de extensão, vazão, valor ou quantidade de unidades operacionais.</div>
+      </div>
+    </article>
+  </section>
+
+
+  <section class="matrix" id="cronogramaPanel">
+    <div class="panel-head"><div><h2>Prazo e período de apresentação da proposta</h2><div class="panel-sub">Cronograma operacional do edital</div></div><span id="proposalStatus" class="badge green">Recebendo propostas</span></div>
+    <div class="panel-body">
+      <div class="deadline-grid">
+        <div class="deadline-card"><span>Publicação</span><strong>28/07/2026</strong><em>Data de divulgação do edital</em></div>
+        <div class="deadline-card"><span>Pedidos de esclarecimento</span><strong>Até 04/08/2026</strong><em>Prazo de consulta ao órgão</em></div>
+        <div class="deadline-card"><span>Impugnação</span><strong>Até 04/08/2026</strong><em>Prazo para questionamento formal</em></div>
+        <div class="deadline-card"><span>Início das propostas</span><strong id="proposalStartView">29/07/2026 08:00</strong><em>Abertura do período de envio</em></div>
+        <div class="deadline-card"><span>Fim das propostas</span><strong id="proposalEndView">12/08/2026 09:00</strong><em>Encerramento do recebimento</em></div>
+        <div class="deadline-card"><span>Sessão pública</span><strong>12/08/2026 09:30</strong><em>Abertura da disputa</em></div>
+      </div>
+      <div id="countdownBox" class="countdown"><div><span style="font-size:11px;font-weight:900;text-transform:uppercase">Prazo restante para envio</span><strong id="daysRemaining">—</strong></div><div id="deadlineMessage" style="font-size:12px;font-weight:800">Calculando prazo...</div></div>
+      <div class="timeline">
+        <div class="timeline-item"><b>Publicação</b><small>28/07</small></div>
+        <div class="timeline-item"><b>Início propostas</b><small>29/07 • 08:00</small></div>
+        <div class="timeline-item"><b>Esclarecimentos</b><small>04/08</small></div>
+        <div class="timeline-item"><b>Impugnação</b><small>04/08</small></div>
+        <div class="timeline-item"><b>Fim propostas</b><small>12/08 • 09:00</small></div>
+        <div class="timeline-item"><b>Sessão pública</b><small>12/08 • 09:30</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="matrix">
+    <div class="panel-head"><div><h2>Matriz de comprovação técnica</h2><div class="panel-sub">Qual atestado sustenta cada requisito do edital</div></div><span class="badge blue">Rastreabilidade</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Requisito do edital</th><th>CAT 225570/2026</th><th>CAT 381678/2025</th><th>CAT 346781/2024</th><th>Resultado</th><th>Ação necessária</th></tr></thead><tbody>
+      <tr><td>Consultoria técnica especializada</td><td class="center check">ATENDE</td><td class="center no">—</td><td class="center partial">PARCIAL</td><td><span class="badge green">Atendido</span></td><td>Selecionar páginas de evidência</td></tr>
+      <tr><td>Gerenciamento e supervisão de obras</td><td class="center check">ATENDE</td><td class="center no">—</td><td class="center partial">PARCIAL</td><td><span class="badge green">Atendido</span></td><td>Vincular objeto e atividades técnicas</td></tr>
+      <tr><td>Sistema de abastecimento e adutoras</td><td class="center check">ATENDE</td><td class="center no">—</td><td class="center no">—</td><td><span class="badge green">Atendido</span></td><td>Conferir quantitativos mínimos</td></tr>
+      <tr><td>Gestão de dados e informação</td><td class="center partial">PARCIAL</td><td class="center check">ATENDE</td><td class="center partial">PARCIAL</td><td><span class="badge green">Atendido</span></td><td>Usar CAT complementar</td></tr>
+      <tr><td>Planejamento, prazo, custo e riscos</td><td class="center partial">PARCIAL</td><td class="center no">—</td><td class="center check">ATENDE</td><td><span class="badge green">Atendido</span></td><td>Combinar CAT principal e complementar</td></tr>
+      <tr><td>Experiência rodoviária específica</td><td class="center no">NÃO</td><td class="center no">NÃO</td><td class="center no">NÃO</td><td><span class="badge red">Lacuna</span></td><td>Buscar outro atestado ou consórcio</td></tr>
+    </tbody></table></div>
+  </section>
+</main>
+<script>
+function analisar(){
+  const t=document.getElementById('editalText').value.toLowerCase();
+  const critico=/rodovi|pavimenta|ponte|viaduto|ferrovia/.test(t);
+  const score=critico?61:94;
+  const ring=document.getElementById('scoreRing'); ring.style.setProperty('--p',score);
+  document.getElementById('scoreValue').textContent=score+'%';
+  const badge=document.getElementById('resultBadge');
+  const title=document.getElementById('resultTitle'); const text=document.getElementById('resultText'); const box=document.getElementById('decisionBox');
+  if(critico){badge.className='badge red';badge.textContent='Baixa aderência';title.textContent='Não recomendado';text.textContent='O acervo apresentado não demonstra experiência específica suficiente no objeto predominante do edital.';box.style.background='#fdeaea';box.style.color='#9e2828';box.textContent='RECOMENDAÇÃO: NÃO AVANÇAR SEM ATESTADO COMPLEMENTAR OU CONSÓRCIO';}
+  else{badge.className='badge green';badge.textContent='Alta aderência';title.textContent='Pode participar';text.textContent='Os principais requisitos técnicos possuem evidência compatível no acervo apresentado.';box.style.background='#e9f6ef';box.style.color='#146c43';box.textContent='RECOMENDAÇÃO: AVANÇAR PARA ANÁLISE JURÍDICA E QUANTITATIVA';}
+}
+function carregarExemplo2(){document.getElementById('editalText').value='Contratação de empresa para supervisão de obras rodoviárias, pavimentação asfáltica, pontes, viadutos e serviços de geotecnia, com exigência de experiência comprovada em rodovias.';analisar();}
+function formatBR(d){return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+function atualizarPrazo(){
+  const ini=new Date(document.getElementById('proposalStart').value);
+  const fim=new Date(document.getElementById('proposalEnd').value);
+  const agora=new Date();
+  document.getElementById('proposalStartView').textContent=formatBR(ini);
+  document.getElementById('proposalEndView').textContent=formatBR(fim);
+  const diff=fim-agora; const box=document.getElementById('countdownBox'); const badge=document.getElementById('proposalStatus');
+  box.className='countdown'; badge.className='badge green';
+  if(agora<ini){const dias=Math.ceil((ini-agora)/86400000);document.getElementById('daysRemaining').textContent=dias+' dia(s)';document.getElementById('deadlineMessage').textContent='Período ainda não iniciado';badge.textContent='Aguardando abertura';badge.className='badge yellow';box.classList.add('priority-mid');}
+  else if(diff<=0){document.getElementById('daysRemaining').textContent='Encerrado';document.getElementById('deadlineMessage').textContent='O prazo para apresentação da proposta terminou';badge.textContent='Prazo encerrado';badge.className='badge red';box.classList.add('priority-high');}
+  else{const dias=Math.floor(diff/86400000);const horas=Math.floor((diff%86400000)/3600000);document.getElementById('daysRemaining').textContent=dias+'d '+horas+'h';document.getElementById('deadlineMessage').textContent=dias<3?'PRIORIDADE MÁXIMA: concluir e enviar a proposta':dias<7?'Prazo curto: finalizar documentação e validações':'Prazo operacional adequado';badge.textContent='Recebendo propostas';if(dias<3){badge.className='badge red';box.classList.add('priority-high')}else if(dias<7){badge.className='badge yellow';box.classList.add('priority-mid')}}
+}
+document.addEventListener('DOMContentLoaded',atualizarPrazo);
+</script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LoginIn(BaseModel):
+    usuario: str
+    senha: str
+
+
+class TokenOut(BaseModel):
+    token: str
+    usuario: str
+
+
+# ----------------------------------------------------------------- atestados
+
+
+class AtestadoOut(ORM):
+    id: int
+    arquivo_nome: str
+    numero_cat: str | None
+    titulo: str | None
+    profissional: str | None
+    empresa_contratada: str | None
+    contratante: str | None
+    objeto: str | None
+    atividades: list[Any] = []
+    data_inicio: str | None
+    data_fim: str | None
+    cidade: str | None
+    uf: str | None
+    valor: float | None
+    palavras_chave: list[str] = []
+    tags: list[str] = []
+    paginas: int
+    paginas_ocr: int
+    status: str
+    erro: str | None
+    criado_em: datetime
+    atualizado_em: datetime
+
+
+class AtestadoDetalheOut(AtestadoOut):
+    texto_extraido: str | None
+
+
+class AtestadoUpdate(BaseModel):
+    numero_cat: str | None = None
+    titulo: str | None = None
+    profissional: str | None = None
+    empresa_contratada: str | None = None
+    contratante: str | None = None
+    objeto: str | None = None
+    atividades: list[dict[str, Any]] | None = None
+    data_inicio: str | None = None
+    data_fim: str | None = None
+    cidade: str | None = None
+    uf: str | None = Field(default=None, max_length=2)
+    valor: float | None = None
+    palavras_chave: list[str] | None = None
+    tags: list[str] | None = None
+
+
+# ----------------------------------------------------------------- editais
+
+
+class EditalResumoOut(ORM):
+    id: int
+    numero_controle_pncp: str | None
+    fonte: str
+    orgao_nome: str | None
+    unidade_nome: str | None
+    uf: str | None
+    municipio: str | None
+    modalidade: str | None
+    titulo: str | None
+    objeto: str | None
+    valor_estimado: float | None
+    data_publicacao: datetime | None
+    data_abertura_proposta: datetime | None
+    data_encerramento_proposta: datetime | None
+    link_pncp: str | None
+    pre_score: float | None
+    score: float | None
+    faixa: str | None
+    recomendacao: str | None
+    status_analise: str
+    status_usuario: str
+    analise_parcial: bool
+    erro: str | None
+    analisado_em: datetime | None
+    palavra_chave_origem: str | None
+
+
+class MatrizItemOut(ORM):
+    atestado_id: int
+    nivel: str
+    evidencia: str | None
+
+
+class RequisitoOut(ORM):
+    id: int
+    ordem: int
+    descricao: str
+    categoria: str | None
+    obrigatorio: bool
+    quantitativo_exigido: str | None
+    aderencia: float
+    resultado: str
+    evidencia: str | None
+    lacuna: str | None
+    acao_recomendada: str | None
+    matriz: list[MatrizItemOut] = []
+
+
+class AtestadoRefOut(ORM):
+    id: int
+    numero_cat: str | None
+    titulo: str | None
+    arquivo_nome: str
+
+
+class EditalDetalheOut(EditalResumoOut):
+    informacao_complementar: str | None
+    link_sistema_origem: str | None
+    cronograma: dict[str, Any] = {}
+    justificativa: str | None
+    risco_principal: str | None
+    documento_analisado: str | None
+    notas: str | None
+    requisitos: list[RequisitoOut] = []
+    atestados: list[AtestadoRefOut] = []
+
+
+class EditalCreate(BaseModel):
+    titulo: str = Field(min_length=3, max_length=300)
+    objeto: str = Field(min_length=10)
+    orgao_nome: str | None = None
+    uf: str | None = Field(default=None, max_length=2)
+    municipio: str | None = None
+    modalidade: str | None = None
+    valor_estimado: float | None = None
+    data_publicacao: datetime | None = None
+    data_abertura_proposta: datetime | None = None
+    data_encerramento_proposta: datetime | None = None
+    link_pncp: str | None = None
+    texto_edital: str | None = None
+    cronograma: dict[str, Any] | None = None
+    analisar: bool = True
+
+
+class EditalUpdate(BaseModel):
+    titulo: str | None = None
+    objeto: str | None = None
+    orgao_nome: str | None = None
+    uf: str | None = Field(default=None, max_length=2)
+    municipio: str | None = None
+    modalidade: str | None = None
+    data_abertura_proposta: datetime | None = None
+    data_encerramento_proposta: datetime | None = None
+    cronograma: dict[str, Any] | None = None
+    status_usuario: str | None = Field(default=None, pattern="^(novo|acompanhando|participar|descartado)$")
+    notas: str | None = None
+
+
+class ImportarPncpIn(BaseModel):
+    referencia: str = Field(min_length=10)
+
+
+# ----------------------------------------------------------------- perfil / sync / kpis
+
+
+class PerfilOut(ORM):
+    ufs: list[str]
+    palavras_chave_extra: list[str]
+    palavras_excluidas: list[str]
+    usar_palavras_atestados: bool
+    score_minimo: int
+    pre_score_minimo: int
+    max_palavras_busca: int
+    max_analises_por_sync: int
+
+
+class PerfilIn(BaseModel):
+    ufs: list[str] = []
+    palavras_chave_extra: list[str] = []
+    palavras_excluidas: list[str] = []
+    usar_palavras_atestados: bool = True
+    score_minimo: int = Field(default=70, ge=0, le=100)
+    pre_score_minimo: int = Field(default=20, ge=0, le=100)
+    max_palavras_busca: int = Field(default=20, ge=1, le=40)
+    max_analises_por_sync: int = Field(default=15, ge=0, le=60)
+
+
+class SyncRunOut(ORM):
+    id: int
+    origem: str
+    iniciado_em: datetime
+    finalizado_em: datetime | None
+    status: str
+    etapa: str | None
+    encontrados: int
+    novos: int
+    candidatos: int
+    analisados: int
+    aderentes: int
+    log: str | None
+
+
+class KpisOut(BaseModel):
+    atestados: int
+    atestados_processando: int
+    editais_monitorados: int
+    analisados: int
+    aderentes: int
+    alta: int
+    ressalvas: int
+    baixa: int
+    recebendo_propostas: int
+    encerrando_7_dias: int
+    score_minimo: int
+    ultima_sync: SyncRunOut | None

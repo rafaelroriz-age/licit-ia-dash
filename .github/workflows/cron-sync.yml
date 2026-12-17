@@ -1,0 +1,57 @@
+name: Busca diária no PNCP + keep-alive
+
+on:
+  schedule:
+    - cron: "0 10 * * *"        # 07:00 (Brasília): busca completa no PNCP
+    - cron: "*/10 10-23 * * *"  # 07h–20h59 (Brasília): mantém o Render gratuito acordado
+  workflow_dispatch:
+    inputs:
+      sync:
+        description: "Rodar a busca completa agora?"
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    if: github.event_name == 'schedule' && github.event.schedule != '0 10 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: curl -fsS --retry 6 --retry-delay 10 --max-time 90 "$API_URL/api/health"
+
+  sync:
+    if: github.event.schedule == '0 10 * * *' || (github.event_name == 'workflow_dispatch' && inputs.sync)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Acordar a API
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: curl -fsS --retry 10 --retry-delay 10 --max-time 90 "$API_URL/api/health"
+      - name: Disparar busca e acompanhar
+        env:
+          API_URL: ${{ vars.API_URL }}
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+        run: |
+          curl -fsS -X POST -H "X-Cron-Token: $CRON_TOKEN" "$API_URL/api/sync" > /dev/null
+          for i in $(seq 1 160); do
+            sleep 30
+            body=$(curl -fsS -H "X-Cron-Token: $CRON_TOKEN" "$API_URL/api/sync/status" || echo '[]')
+            status=$(echo "$body" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d[0]['status'] if d else '?')")
+            etapa=$(echo "$body" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d[0]['etapa'] if d else '')")
+            echo "[$status] $etapa"
+            if [ "$status" != "executando" ]; then
+              [ "$status" = "concluido" ] && exit 0 || exit 1
+            fi
+          done
+          echo "Tempo esgotado"; exit 1
+      - name: Manter os agendamentos ativos (GitHub desativa após 60 dias sem atividade)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/cron-sync.yml/enable"

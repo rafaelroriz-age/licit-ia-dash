@@ -1,0 +1,286 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, json, type EditalDetalhe as Edital } from "../lib/api";
+import { useAsync, useInterval } from "../lib/hooks";
+import { dataHora, faixaLabel, moeda, restante, STATUS_ANALISE } from "../lib/format";
+import { Empty, ErrorBox, Loading, Panel } from "../components/ui";
+import { useToast } from "../components/Toast";
+
+export default function EditalDetalhe() {
+  const { id } = useParams();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const { data: e, error, loading, reload, setData } = useAsync(() => api<Edital>(`/editais/${id}`), [id]);
+  const [notas, setNotas] = useState("");
+  const [, setTick] = useState(0);
+
+  useEffect(() => setNotas(e?.notas || ""), [e?.notas]);
+  const emAnalise = e && (e.status_analise === "analisando" || e.status_analise === "aguardando");
+  useInterval(() => reload(true), emAnalise ? 5000 : null);
+  useInterval(() => setTick((t) => t + 1), 30000);
+
+  if (loading && !e) return <Loading />;
+  if (error && !e) return <ErrorBox msg={error} onRetry={() => reload()} />;
+  if (!e) return null;
+
+  const patch = async (body: Record<string, unknown>, msg: string) => {
+    try {
+      setData(await api<Edital>(`/editais/${e.id}`, { method: "PATCH", body: json(body) }));
+      toast(msg);
+    } catch (err) {
+      toast((err as Error).message, true);
+    }
+  };
+
+  const reanalisar = async () => {
+    try {
+      await api(`/editais/${e.id}/analisar`, { method: "POST" });
+      toast("Reanálise iniciada");
+      reload(true);
+    } catch (err) {
+      toast((err as Error).message, true);
+    }
+  };
+
+  const excluir = async () => {
+    if (!confirm("Excluir esta licitação do painel?")) return;
+    try {
+      await api(`/editais/${e.id}`, { method: "DELETE" });
+      toast("Licitação excluída");
+      navigate("/editais");
+    } catch (err) {
+      toast((err as Error).message, true);
+    }
+  };
+
+  const r = restante(e.data_encerramento_proposta);
+  const score = e.score ?? 0;
+  const corFill = e.faixa === "alta" ? "" : e.faixa === "ressalvas" ? "yellow" : "red";
+  const nomeAt = (aid: number) => {
+    const a = e.atestados.find((x) => x.id === aid);
+    return a ? a.numero_cat ? `CAT ${a.numero_cat}` : a.titulo || a.arquivo_nome : `#${aid}`;
+  };
+  const colunas = e.atestados.filter((a) => e.requisitos.some((rq) => rq.matriz.some((m) => m.atestado_id === a.id && m.nivel !== "NAO")));
+  const colunasMatriz = colunas.length ? colunas : e.atestados.slice(0, 6);
+
+  const marcos: { k: string; label: string; v: string | null | undefined }[] = [
+    { k: "pub", label: "Publicação", v: e.data_publicacao },
+    { k: "esc", label: "Esclarecimentos até", v: e.cronograma?.esclarecimento_ate },
+    { k: "imp", label: "Impugnação até", v: e.cronograma?.impugnacao_ate },
+    { k: "ini", label: "Início das propostas", v: e.data_abertura_proposta },
+    { k: "fim", label: "Fim das propostas", v: e.data_encerramento_proposta },
+    { k: "ses", label: "Sessão pública", v: e.cronograma?.sessao_publica },
+  ];
+
+  return (
+    <>
+      <div className="page-title">
+        <div>
+          <Link to="/editais" className="small">
+            ← Licitações
+          </Link>
+          <h2 style={{ marginTop: 6 }}>{e.titulo || "Licitação"}</h2>
+          <div className="muted small">
+            {e.orgao_nome} {e.unidade_nome && e.unidade_nome !== e.orgao_nome ? `· ${e.unidade_nome}` : ""} · {e.municipio ? `${e.municipio}/` : ""}
+            {e.uf} · {e.modalidade} · Valor estimado {moeda(e.valor_estimado)}
+          </div>
+        </div>
+        <div className="btns">
+          {e.link_pncp && (
+            <a className="btn ghost" href={e.link_pncp} target="_blank" rel="noreferrer">
+              Abrir no PNCP ↗
+            </a>
+          )}
+          {e.link_sistema_origem && (
+            <a className="btn ghost" href={e.link_sistema_origem} target="_blank" rel="noreferrer">
+              Sistema de disputa ↗
+            </a>
+          )}
+          <button className="btn ghost" onClick={reanalisar} disabled={!!emAnalise}>
+            Reanalisar
+          </button>
+          <button className="btn danger-outline" onClick={excluir}>
+            Excluir
+          </button>
+        </div>
+      </div>
+
+      <Panel titulo="Objeto" step="1">
+        <p style={{ margin: 0 }}>{e.objeto}</p>
+        {e.informacao_complementar && e.informacao_complementar !== e.objeto && (
+          <details className="explain">
+            <summary>Informação complementar</summary>
+            <div className="explain-body">{e.informacao_complementar}</div>
+          </details>
+        )}
+      </Panel>
+
+      <Panel
+        titulo="Resultado da aderência"
+        step="2"
+        sub={e.analisado_em ? `Analisado em ${dataHora(e.analisado_em)}${e.documento_analisado ? ` · documento: ${e.documento_analisado}` : ""}` : STATUS_ANALISE[e.status_analise]}
+      >
+        {emAnalise && <Loading texto="A IA está lendo o edital e cruzando com o acervo… (1 a 3 minutos)" />}
+        {e.status_analise === "erro" && <ErrorBox msg={e.erro || "Falha na análise"} onRetry={reanalisar} />}
+        {e.status_analise === "descartado_prefiltro" && (
+          <div className="alert">
+            Fora do perfil pelo pré-filtro (pré-score {e.pre_score ?? 0}%). {e.erro} Se quiser, clique em <b>Reanalisar</b> para a IA avaliar mesmo assim.
+          </div>
+        )}
+        {e.status_analise === "concluida" && (
+          <div className="score-box">
+            <div className="meter-block">
+              <div className="meter-value">{Math.round(score)}%</div>
+              <div className="meter-label">Índice de aderência técnica</div>
+              <div className="meter-track">
+                <div className={`meter-fill ${corFill}`} style={{ width: `${score}%` }} />
+                <div className="meter-marker" style={{ left: "70%" }} title="70%" />
+                <div className="meter-marker" style={{ left: "90%" }} title="90%" />
+              </div>
+              <div className="meter-scale">
+                <span>0</span>
+                <span>70</span>
+                <span>90</span>
+                <span>100</span>
+              </div>
+            </div>
+            <div className="result-title">
+              <h3>{e.recomendacao}</h3>
+              <p>{faixaLabel(e.faixa)}</p>
+              {e.justificativa && <p style={{ marginTop: 8, color: "var(--text)" }}>{e.justificativa}</p>}
+              {e.risco_principal && (
+                <div className="alert risk-block">
+                  <strong>Risco principal</strong>
+                  {e.risco_principal}
+                </div>
+              )}
+              {e.analise_parcial && (
+                <div className="alert">
+                  Análise parcial: o texto completo da qualificação técnica não foi encontrado nos documentos do PNCP. Confira o edital antes de decidir.
+                </div>
+              )}
+              <div className="ai-caveat">ⓘ Apoio à decisão gerado por IA. Confirme as evidências nos documentos antes de protocolar.</div>
+            </div>
+          </div>
+        )}
+        <div className="human-gate">
+          <div className="row">
+            <b className="small">Sua decisão:</b>
+            {(["acompanhando", "participar", "descartado", "novo"] as const).map((s) => (
+              <button
+                key={s}
+                className={`btn ${e.status_usuario === s ? "primary" : "ghost"}`}
+                onClick={() => patch({ status_usuario: s }, "Decisão salva")}
+              >
+                {s === "acompanhando" ? "Acompanhar" : s === "participar" ? "Vou participar" : s === "descartado" ? "Descartar" : "Sem decisão"}
+              </button>
+            ))}
+          </div>
+          <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
+            <label htmlFor="notas">Notas internas</label>
+            <textarea id="notas" value={notas} onChange={(ev) => setNotas(ev.target.value)} style={{ minHeight: 60 }} />
+            <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => patch({ notas }, "Notas salvas")} disabled={notas === (e.notas || "")}>
+              Salvar notas
+            </button>
+          </div>
+        </div>
+      </Panel>
+
+      {e.status_analise === "concluida" && (
+        <Panel titulo="Requisitos e evidências" step="3" sub="Exigências de qualificação técnica encontradas no edital">
+          {e.requisitos.length === 0 ? (
+            <Empty titulo="A IA não identificou requisitos" />
+          ) : (
+            e.requisitos.map((rq) => (
+              <div key={rq.id} className="requirement">
+                <div className="req-top">
+                  <span className="req-name">
+                    {rq.descricao} {!rq.obrigatorio && <span className="badge neutral">desejável</span>}
+                  </span>
+                  <span className={`badge ${rq.resultado === "ATENDIDO" ? "green" : rq.resultado === "PARCIAL" ? "yellow" : "red"}`}>
+                    {Math.round(rq.aderencia)}% · {rq.resultado === "ATENDIDO" ? "Atendido" : rq.resultado === "PARCIAL" ? "Parcial" : "Lacuna"}
+                  </span>
+                </div>
+                <div className={`bar ${rq.aderencia >= 70 ? "" : rq.aderencia >= 50 ? "warn" : "bad"}`}>
+                  <i style={{ width: `${rq.aderencia}%` }} />
+                </div>
+                <div className="evidence">
+                  {rq.quantitativo_exigido && (
+                    <>
+                      <b>Exigido:</b> {rq.quantitativo_exigido} ·{" "}
+                    </>
+                  )}
+                  <b>Evidência:</b> {rq.evidencia || "—"}
+                  {rq.lacuna && (
+                    <>
+                      <br />
+                      <b>Lacuna:</b> {rq.lacuna}
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </Panel>
+      )}
+
+      {e.status_analise === "concluida" && e.requisitos.length > 0 && (
+        <Panel titulo="Matriz de comprovação técnica" step="4" sub="Requisito × atestado × resultado × ação necessária">
+          <div className="table-wrap">
+            <table className="matrix-table">
+              <thead>
+                <tr>
+                  <th>Requisito do edital</th>
+                  {colunasMatriz.map((a) => (
+                    <th key={a.id} title={a.titulo || ""}>
+                      {nomeAt(a.id)}
+                    </th>
+                  ))}
+                  <th>Resultado</th>
+                  <th>Ação necessária</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.requisitos.map((rq) => (
+                  <tr key={rq.id} className={rq.resultado === "LACUNA" ? "lacuna-row" : ""}>
+                    <td>{rq.descricao}</td>
+                    {colunasMatriz.map((a) => {
+                      const m = rq.matriz.find((x) => x.atestado_id === a.id);
+                      const nivel = m?.nivel;
+                      return (
+                        <td key={a.id} className="center" title={m?.evidencia || ""}>
+                          {nivel === "ATENDE" ? <span className="cell-atende">ATENDE</span> : nivel === "PARCIAL" ? <span className="cell-parcial">PARCIAL</span> : nivel === "NAO" ? <span className="cell-nao">NÃO</span> : "—"}
+                        </td>
+                      );
+                    })}
+                    <td>{rq.resultado === "ATENDIDO" ? "Atendido" : rq.resultado === "PARCIAL" ? "Parcial" : "Lacuna"}</td>
+                    <td>{rq.acao_recomendada || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="footnote">Passe o mouse sobre ATENDE/PARCIAL para ver a evidência de cada atestado.</div>
+        </Panel>
+      )}
+
+      <Panel titulo="Prazo e período de apresentação da proposta" step="5">
+        <div className={`countdown priority-${r.prioridade === "high" ? "high" : r.prioridade === "mid" ? "mid" : "low"}`}>
+          <div>
+            <span className="small muted">Tempo restante para enviar a proposta</span>
+            <strong>{r.texto}</strong>
+          </div>
+          <span className="small">Encerra em {dataHora(e.data_encerramento_proposta)}</span>
+        </div>
+        <div className="timeline">
+          {marcos.map((m) => (
+            <div key={m.k} className="timeline-item">
+              <b>{m.label}</b>
+              <small>{m.v ? dataHora(m.v) : "não informado"}</small>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </>
+  );
+}

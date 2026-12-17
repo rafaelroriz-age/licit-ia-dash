@@ -1,0 +1,43 @@
+from app.services.matcher import PreFiltro, contem_excluida, montar_palavras_busca, tokens
+
+ATESTADO = {
+    "objeto": "Reforma de edifício comercial com instalações elétricas e hidrossanitárias",
+    "atividades": [
+        {"descricao": "Reforma de edificação de alvenaria", "quantidade": 840.61, "unidade": "m²"},
+        {"descricao": "Instalação de rede hidrossanitária"},
+        {"descricao": "Impermeabilização"},
+    ],
+    "palavras_chave": ["reforma de edificação", "instalações elétricas", "impermeabilização"],
+    "tags": ["Edificações"],
+}
+
+
+def test_tokens_remove_acentos_e_genericos():
+    t = tokens("Contratação de empresa especializada para REFORMA da Edificação")
+    assert "reform" in t and "edific" in t
+    assert not any(x.startswith("contra") for x in t)
+
+
+def test_prefiltro_ordena_relevantes():
+    editais = [
+        "Contratação de empresa para reforma de edificação da escola municipal com impermeabilização",
+        "Aquisição de medicamentos para a farmácia básica",
+        "Pavimentação asfáltica de vias urbanas",
+    ]
+    f = PreFiltro([ATESTADO], editais)
+    s = [f.score(e) for e in editais]
+    assert s[0] > 50
+    assert s[0] > s[1] and s[0] > s[2]
+    assert s[1] < 20
+
+
+def test_palavras_busca_prioriza_extras_e_dedup():
+    termos = montar_palavras_busca([ATESTADO, ATESTADO], ["Saneamento"], True, 3)
+    assert termos[0] == "Saneamento"
+    assert len(termos) == 3
+    assert montar_palavras_busca([ATESTADO], [], False, 10) == []
+
+
+def test_termo_excluido():
+    assert contem_excluida("AQUISIÇÃO DE material de limpeza", ["aquisicao de"]) == "aquisicao de"
+    assert contem_excluida("Reforma do prédio", ["aquisicao de"]) is None
