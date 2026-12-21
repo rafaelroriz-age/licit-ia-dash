@@ -4,19 +4,35 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 
 from . import db as dbmod
 from .config import get_settings
-from .db import Base, SessionLocal
+from .db import Base, SessionLocal, agora
+from .models import Atestado, SyncRun
 from .routers import atestados, auth, editais, sistema
 from .services.sync import obter_perfil
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def _limpar_tarefas_interrompidas() -> None:
+    """Um deploy/reinício mata tarefas em background; não deixe runs/atestados presos em 'executando'."""
+    with SessionLocal() as s:
+        for run in s.scalars(select(SyncRun).where(SyncRun.status == "executando")):
+            run.status = "erro"
+            run.finalizado_em = agora()
+            run.etapa = "Interrompido (servidor reiniciou)"
+        for a in s.scalars(select(Atestado).where(Atestado.status == "processando")):
+            a.status = "erro"
+            a.erro = "Leitura interrompida pelo reinício do servidor; clique em Reler."
+        s.commit()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=dbmod.engine)
+    _limpar_tarefas_interrompidas()
     with SessionLocal() as s:
         obter_perfil(s)
     yield

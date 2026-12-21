@@ -15,6 +15,7 @@ from .matcher import PreFiltro, contem_excluida, montar_palavras_busca
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
+_pendente = False
 PAGINAS_POR_TERMO = 2
 STATUS_REAVALIAVEIS = ("pendente", "aguardando", "descartado_prefiltro")
 ORIGENS_REAVALIACAO = ("atestado", "acervo")
@@ -76,11 +77,14 @@ def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
 
 def agendar_reavaliacao_acervo() -> None:
     """Chamado após cadastro/edição/exclusão de atestado: reavalia as oportunidades com o novo acervo."""
+    global _pendente
     if not get_settings().auto_reavaliar_atestados:
         return
     run, novo = iniciar_execucao("atestado")
     if novo:
         executar_sync(run.id)
+    elif not _lock.locked():
+        _pendente = True
 
 
 def executar_sync(run_id: int) -> None:
@@ -90,6 +94,17 @@ def executar_sync(run_id: int) -> None:
         _executar(run_id)
     finally:
         _lock.release()
+    _iniciar_reavaliacao_pendente()
+
+
+def _iniciar_reavaliacao_pendente() -> None:
+    global _pendente
+    if not _pendente:
+        return
+    _pendente = False
+    run, novo = iniciar_execucao("atestado")
+    if novo:
+        executar_sync(run.id)
 
 
 def _executar(run_id: int) -> None:
