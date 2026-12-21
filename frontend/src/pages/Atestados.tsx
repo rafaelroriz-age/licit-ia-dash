@@ -4,6 +4,7 @@ import { useAsync, useInterval } from "../lib/hooks";
 import { data, moeda } from "../lib/format";
 import { Empty, ErrorBox, Loading, Modal, Panel } from "../components/ui";
 import { useToast } from "../components/Toast";
+import SyncPanel from "../components/SyncPanel";
 
 export default function Atestados() {
   const toast = useToast();
@@ -29,7 +30,9 @@ export default function Atestados() {
     setEnviando(true);
     try {
       await api<Atestado[]>("/atestados", { method: "POST", body: fd });
-      toast(`${arr.length} arquivo(s) enviado(s). A IA está lendo os documentos…`);
+      toast(
+        `${arr.length} arquivo(s) enviado(s). A IA está lendo os documentos e, em seguida, vai reavaliar as licitações com o novo acervo automaticamente.`,
+      );
       await reload(true);
     } catch (e) {
       toast((e as Error).message, true);
@@ -87,7 +90,8 @@ export default function Atestados() {
 
   return (
     <>
-      <Panel titulo="Enviar atestados / CATs" sub="PDF digital ou escaneado. A IA extrai objeto, atividades, quantitativos e as palavras-chave usadas na busca do PNCP." step="1">
+      <SyncPanel onFim={() => reload(true)} />
+      <Panel titulo="Enviar atestados / CATs" sub="PDF digital ou escaneado. A IA extrai objeto, atividades, quantitativos e as palavras-chave usadas na busca do PNCP. Ao terminar a leitura, as licitações são reavaliadas automaticamente." step="1">
         <div
           className={`dropzone ${sobre ? "over" : ""}`}
           onClick={() => inputRef.current?.click()}

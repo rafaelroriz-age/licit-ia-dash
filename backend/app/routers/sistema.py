@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from ..auth import usuario_atual, usuario_ou_cron
 from ..db import agora, get_db
 from ..models import Atestado, Edital, SyncRun
 from ..schemas import KpisOut, PerfilIn, PerfilOut, SyncRunOut
+from ..services import supabase_admin
 from ..services.sync import executar_sync, iniciar_execucao, obter_perfil
 
 router = APIRouter(tags=["sistema"])
@@ -21,6 +22,22 @@ def health(db: Session = Depends(get_db)) -> dict:
     except Exception:  # noqa: BLE001
         status_db = "erro"
     return {"status": "ok", "db": status_db}
+
+
+@router.get("/infra/supabase", dependencies=[Depends(usuario_atual)])
+def supabase_status() -> dict:
+    try:
+        return supabase_admin.status_projeto()
+    except supabase_admin.SupabaseAdminError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.post("/infra/supabase/reativar", dependencies=[Depends(usuario_atual)])
+def supabase_reativar() -> dict:
+    try:
+        return supabase_admin.reativar_projeto()
+    except supabase_admin.SupabaseAdminError as exc:
+        raise HTTPException(503, str(exc)) from exc
 
 
 @router.get("/perfil", response_model=PerfilOut, dependencies=[Depends(usuario_atual)])

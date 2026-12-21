@@ -1,4 +1,10 @@
-from app.services.analyzer import calcular_score, faixa_do_score, recortar_trechos, resultado_do_requisito
+from app.services.analyzer import (
+    _limite_aderencia_por_matriz,
+    calcular_score,
+    faixa_do_score,
+    recortar_trechos,
+    resultado_do_requisito,
+)
 
 
 def test_score_ponderado():
@@ -33,3 +39,10 @@ def test_recorte_prioriza_qualificacao():
     assert len(r) <= 20000 + 200
     assert "QUALIFICAÇÃO TÉCNICA" in r
     assert r.startswith("OBJETO")
+
+
+def test_aderencia_limitada_pela_matriz():
+    assert _limite_aderencia_por_matriz(["ATENDE", "NAO"]) == 100
+    assert _limite_aderencia_por_matriz(["PARCIAL"]) == 85
+    assert _limite_aderencia_por_matriz(["NAO"]) == 45
+    assert _limite_aderencia_por_matriz([]) == 45

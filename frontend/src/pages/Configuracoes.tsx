@@ -92,9 +92,12 @@ export default function Configuracoes() {
             <div className="hint">Padrão 70%: alta ≥ 90%, com ressalvas 70–89%.</div>
           </div>
           <div className="field">
-            <label>Pré-filtro (similaridade mínima, %) antes de usar IA</label>
+            <label>Pré-filtro de escopo (aderência mínima, %) antes de usar IA</label>
             <input type="number" min={0} max={100} value={f.pre} onChange={(e) => setF({ ...f, pre: Number(e.target.value) })} />
-            <div className="hint">Mais baixo = mais editais analisados pela IA (mais lento).</div>
+            <div className="hint">
+              Só editais compatíveis com as atividades/instalações comprovadas nos atestados avançam para a IA. Mais baixo = mais
+              editais analisados (mais lento); padrão 45%.
+            </div>
           </div>
           <div className="field">
             <label>Máximo de palavras-chave por busca</label>

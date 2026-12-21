@@ -1,4 +1,4 @@
-"""Sincronização: busca no PNCP → pré-filtro → análise IA dos melhores candidatos."""
+"""Sincronização: busca no PNCP → pré-filtro de escopo pelo acervo → análise IA dos melhores candidatos."""
 
 import logging
 import threading
@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from sqlalchemy import or_, select
 
+from ..config import get_settings
 from ..db import SessionLocal, agora
 from ..models import Atestado, Edital, PerfilBusca, SyncRun
 from . import pncp
@@ -16,6 +17,13 @@ log = logging.getLogger(__name__)
 _lock = threading.Lock()
 PAGINAS_POR_TERMO = 2
 STATUS_REAVALIAVEIS = ("pendente", "aguardando", "descartado_prefiltro")
+ORIGENS_REAVALIACAO = ("atestado", "acervo")
+EXCLUIDAS_PADRAO = [
+    "medicamento",
+    "genero alimenticio",
+    "combustivel",
+    "locacao de veiculo",
+]
 
 
 def obter_perfil(db) -> PerfilBusca:
@@ -25,15 +33,8 @@ def obter_perfil(db) -> PerfilBusca:
             id=1,
             ufs=["GO", "TO", "DF"],
             palavras_chave_extra=[],
-            palavras_excluidas=[
-                "aquisicao de",
-                "fornecimento de material",
-                "fornecimento de materiais",
-                "locacao de veiculo",
-                "medicamento",
-                "genero alimenticio",
-                "combustivel",
-            ],
+            palavras_excluidas=list(EXCLUIDAS_PADRAO),
+            pre_score_minimo=45,
         )
         db.add(perfil)
         db.commit()
@@ -73,6 +74,15 @@ def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
         return run, True
 
 
+def agendar_reavaliacao_acervo() -> None:
+    """Chamado após cadastro/edição/exclusão de atestado: reavalia as oportunidades com o novo acervo."""
+    if not get_settings().auto_reavaliar_atestados:
+        return
+    run, novo = iniciar_execucao("atestado")
+    if novo:
+        executar_sync(run.id)
+
+
 def executar_sync(run_id: int) -> None:
     if not _lock.acquire(blocking=False):
         return
@@ -98,7 +108,8 @@ def _executar(run_id: int) -> None:
             )
             if not termos:
                 raise ValueError("Sem palavras-chave de busca: configure-as em Configurações.")
-            _log(db, run, f"Buscando no PNCP com {len(termos)} termos em {', '.join(perfil.ufs or ['todo o Brasil'])}")
+            ufs_txt = ", ".join(perfil.ufs or ["todo o Brasil"])
+            _log(db, run, f"Buscando no PNCP com {len(termos)} termos extraídos do acervo ({ufs_txt})")
 
             # 1) busca + upsert
             agora_ = agora()
@@ -130,46 +141,74 @@ def _executar(run_id: int) -> None:
                     db.commit()
                     if pagina * 50 >= total:
                         break
-                _log(db, run, f"'{termo}': {run.encontrados} encontrados, {run.novos} novos até agora")
 
-            # 2) pré-filtro sobre editais abertos ainda não analisados
+            # 2) pré-filtro de escopo sobre TODOS os editais abertos (limpa falsos positivos antigos)
             abertos = list(
                 db.scalars(
                     select(Edital).where(
-                        Edital.status_analise.in_(STATUS_REAVALIAVEIS),
                         or_(
                             Edital.data_encerramento_proposta.is_(None),
                             Edital.data_encerramento_proposta > agora_,
-                        ),
+                        )
                     )
                 )
             )
-            filtro = PreFiltro(dicts, [f"{e.objeto or ''}" for e in abertos])
-            candidatos: list[Edital] = []
+            revalidar_analisados = run.origem in ORIGENS_REAVALIACAO
+            filtro = PreFiltro(dicts, [f"{e.titulo or ''} {e.objeto or ''}" for e in abertos])
+            candidatos: list[tuple[Edital, bool]] = []
             for e in abertos:
+                if e.fonte == "manual":
+                    if e.status_analise in ("pendente", "aguardando", "descartado_prefiltro"):
+                        candidatos.append((e, False))
+                    continue
                 texto = f"{e.titulo or ''} {e.objeto or ''}"
-                e.pre_score = filtro.score(texto)
+                av = filtro.avaliar(texto)
+                e.pre_score = av["score"]
                 excl = contem_excluida(e.objeto or "", perfil.palavras_excluidas or [])
-                if excl:
+                motivo = (
+                    f"termo excluído '{excl}'"
+                    if excl
+                    else (f"fora do escopo ({av['bloqueio']})" if av["bloqueio"] else None)
+                )
+                dentro_do_escopo = (
+                    not excl and av["escopo_ok"] and not av["bloqueio"] and av["score"] >= perfil.pre_score_minimo
+                )
+                if not dentro_do_escopo:
                     e.status_analise = "descartado_prefiltro"
-                    e.erro = f"Descartado pelo termo excluído '{excl}'"
-                elif e.pre_score < perfil.pre_score_minimo:
-                    e.status_analise = "descartado_prefiltro"
-                    e.erro = None
-                else:
+                    e.erro = f"Descartado: {motivo}" if motivo else None
+                    continue
+                e.erro = None
+                if e.status_analise in STATUS_REAVALIAVEIS:
                     e.status_analise = "aguardando"
-                    e.erro = None
-                    candidatos.append(e)
+                    candidatos.append((e, False))
+                elif revalidar_analisados and e.status_analise in ("concluida", "erro"):
+                    candidatos.append((e, True))
             db.commit()
-            run.candidatos = len(candidatos)
+
             candidatos.sort(
-                key=lambda e: (-(e.pre_score or 0), e.data_encerramento_proposta or agora_ + timedelta(days=999))
+                key=lambda par: (
+                    -(par[0].pre_score or 0),
+                    par[0].data_encerramento_proposta or agora_ + timedelta(days=999),
+                )
             )
-            fila = [c.id for c in candidatos[: perfil.max_analises_por_sync]]
-            _log(db, run, f"Pré-filtro: {len(candidatos)} candidatos; analisando {len(fila)} com IA")
+            run.candidatos = len(candidatos)
+            fila = [e.id for e, _ in candidatos[: perfil.max_analises_por_sync]]
+            dentro_escopo = sum(
+                1 for e in abertos if e.fonte != "manual" and e.status_analise != "descartado_prefiltro"
+            )
+            _log(
+                db,
+                run,
+                f"Pré-filtro pelo acervo: {run.candidatos} candidatos de {len(abertos)} editais abertos "
+                f"({dentro_escopo} dentro do escopo técnico); validando {len(fila)} com IA",
+            )
 
             # 3) análise IA
+            total_fila = len(fila)
             for i, edital_id in enumerate(fila, start=1):
+                e_antes = db.get(Edital, edital_id)
+                titulo_edital = ((e_antes.objeto if e_antes else None) or "")[:80]
+                _log(db, run, f"Validando com IA {i} de {total_fila}: {titulo_edital}")
                 analisar_edital(edital_id)
                 db.expire_all()
                 run = db.get(SyncRun, run_id)
@@ -177,11 +216,16 @@ def _executar(run_id: int) -> None:
                 e = db.get(Edital, edital_id)
                 if e and e.status_analise == "concluida" and (e.score or 0) >= perfil.score_minimo:
                     run.aderentes += 1
-                _log(db, run, f"Analisado {i}/{len(fila)}: {(e.objeto or '')[:80] if e else edital_id}")
+                db.commit()
 
             run.status = "concluido"
             run.finalizado_em = agora()
-            _log(db, run, f"Concluído: {run.aderentes} aderentes de {run.analisados} analisados")
+            _log(
+                db,
+                run,
+                f"Concluído: {run.aderentes} aderentes após validar {run.analisados} editais com IA "
+                f"({run.candidatos} dentro do escopo de {run.encontrados} encontrados)",
+            )
         except Exception as exc:  # noqa: BLE001
             log.exception("Sync %s falhou", run_id)
             db.rollback()

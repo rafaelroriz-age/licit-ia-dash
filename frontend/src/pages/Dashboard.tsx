@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { api, type EditalResumo, type Kpis } from "../lib/api";
-import { useAsync } from "../lib/hooks";
+import { useAsync, useInterval } from "../lib/hooks";
 import { EditalItem, Empty, ErrorBox, Loading, Panel } from "../components/ui";
 import SyncPanel from "../components/SyncPanel";
 import { parseBR } from "../lib/format";
@@ -16,6 +16,12 @@ export default function Dashboard() {
   };
 
   const k = kpis.data;
+  const emAtualizacao =
+    k?.ultima_sync?.status === "executando" || (k?.atestados_processando ?? 0) > 0;
+  useInterval(() => {
+    kpis.reload(true);
+    aderentes.reload(true);
+  }, emAtualizacao ? 6000 : null);
   const lista = aderentes.data || [];
   const urgentes = [...lista]
     .sort((a, b) => (parseBR(a.data_encerramento_proposta)?.getTime() ?? 9e15) - (parseBR(b.data_encerramento_proposta)?.getTime() ?? 9e15))

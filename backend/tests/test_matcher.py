@@ -1,4 +1,10 @@
-from app.services.matcher import PreFiltro, contem_excluida, montar_palavras_busca, tokens
+from app.services.matcher import (
+    PreFiltro,
+    contem_excluida,
+    montar_palavras_busca,
+    motivo_bloqueio,
+    tokens,
+)
 
 ATESTADO = {
     "objeto": "Reforma de edifício comercial com instalações elétricas e hidrossanitárias",
@@ -41,3 +47,27 @@ def test_palavras_busca_prioriza_extras_e_dedup():
 def test_termo_excluido():
     assert contem_excluida("AQUISIÇÃO DE material de limpeza", ["aquisicao de"]) == "aquisicao de"
     assert contem_excluida("Reforma do prédio", ["aquisicao de"]) is None
+
+
+def test_bloqueia_fora_de_escopo():
+    assert motivo_bloqueio("CHAMAMENTO PÚBLICO PARA CREDENCIAMENTO DE FORNECEDORES DE MATERIAIS") == "credenciamento"
+    assert motivo_bloqueio("FORNECIMENTO E INSTALAÇÃO DE APARELHOS DE AR-CONDICIONADO SPLIT")
+    assert motivo_bloqueio("Aquisição de medicamentos para a farmácia básica")
+    assert motivo_bloqueio("Prestação de serviços continuados de disponibilização de mão de obra terceirizada")
+    assert motivo_bloqueio("Credenciamento de tradutores públicos") == "credenciamento"
+    assert motivo_bloqueio("Obras de pavimentação asfáltica e drenagem em vias urbanas") is None
+
+
+def test_prefiltro_escopo_estrito():
+    f = PreFiltro([ATESTADO])
+    reforma = f.avaliar("Reforma e ampliação da escola municipal com instalações elétricas e hidrossanitárias")
+    assert reforma["escopo_ok"] and reforma["score"] >= 45 and reforma["bloqueio"] is None
+
+    pneus = f.avaliar("Serviços prestados na reforma de pneus")
+    assert not pneus["escopo_ok"] and pneus["score"] < 45
+
+    pav = f.avaliar("Execução de obra de pavimentação asfáltica com drenagem em vias urbanas")
+    assert not pav["escopo_ok"] and pav["score"] < 45
+
+    cred = f.avaliar("Credenciamento de empresas para manutenção de ar condicionado")
+    assert cred["bloqueio"] == "credenciamento" and cred["score"] == 0

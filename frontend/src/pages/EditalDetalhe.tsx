@@ -118,10 +118,24 @@ export default function EditalDetalhe() {
       <Panel
         titulo="Resultado da aderência"
         step="2"
-        sub={e.analisado_em ? `Analisado em ${dataHora(e.analisado_em)}${e.documento_analisado ? ` · documento: ${e.documento_analisado}` : ""}` : STATUS_ANALISE[e.status_analise]}
+        sub={
+          e.analisado_em
+            ? `Analisado em ${dataHora(e.analisado_em)}${
+                e.documento_analisado
+                  ? ` · documento(s) lido(s): ${e.documento_analisado}`
+                  : " · sem PDF do edital/TR (análise pelo objeto)"
+              }`
+            : STATUS_ANALISE[e.status_analise]
+        }
       >
-        {emAnalise && <Loading texto="A IA está lendo o edital e cruzando com o acervo… (1 a 3 minutos)" />}
+        {emAnalise && <Loading texto="A IA está lendo o edital/TR e cruzando as exigências com os seus atestados… (1 a 3 minutos)" />}
         {e.status_analise === "erro" && <ErrorBox msg={e.erro || "Falha na análise"} onRetry={reanalisar} />}
+        {e.status_analise === "concluida" && e.escopo_compativel === false && (
+          <div className="alert risk-block" style={{ marginBottom: 12 }}>
+            <strong>Fora do escopo do acervo</strong>
+            {e.motivo_escopo || "O objeto deste edital não corresponde às atividades comprovadas nos seus atestados técnicos."}
+          </div>
+        )}
         {e.status_analise === "descartado_prefiltro" && (
           <div className="alert">
             Fora do perfil pelo pré-filtro (pré-score {e.pre_score ?? 0}%). {e.erro} Se quiser, clique em <b>Reanalisar</b> para a IA avaliar mesmo assim.
@@ -156,7 +170,11 @@ export default function EditalDetalhe() {
               )}
               {e.analise_parcial && (
                 <div className="alert">
-                  Análise parcial: o texto completo da qualificação técnica não foi encontrado nos documentos do PNCP. Confira o edital antes de decidir.
+                  Análise parcial:{" "}
+                  {e.documento_analisado
+                    ? "nem todos os documentos do PNCP puderam ser lidos ou a seção de qualificação técnica não foi localizada, então parte dos requisitos foi inferida do objeto."
+                    : "o PDF do edital/termo de referência não foi localizado no PNCP; os requisitos foram inferidos apenas do objeto da contratação."}{" "}
+                  Confira o texto oficial antes de decidir.
                 </div>
               )}
               <div className="ai-caveat">ⓘ Apoio à decisão gerado por IA. Confirme as evidências nos documentos antes de protocolar.</div>
@@ -187,39 +205,72 @@ export default function EditalDetalhe() {
       </Panel>
 
       {e.status_analise === "concluida" && (
-        <Panel titulo="Requisitos e evidências" step="3" sub="Exigências de qualificação técnica encontradas no edital">
+        <Panel
+          titulo="Exigências de habilitação × seus atestados"
+          step="3"
+          sub="Cada exigência de qualificação técnica do edital e qual atestado do seu acervo comprova (com a evidência)"
+        >
           {e.requisitos.length === 0 ? (
-            <Empty titulo="A IA não identificou requisitos" />
+            <Empty titulo="A IA não identificou requisitos de qualificação técnica">
+              {e.escopo_compativel === false
+                ? "Edital fora do escopo técnico do acervo."
+                : "O edital não trouxe exigência de qualificação técnica nos trechos analisados."}
+            </Empty>
           ) : (
-            e.requisitos.map((rq) => (
-              <div key={rq.id} className="requirement">
-                <div className="req-top">
-                  <span className="req-name">
-                    {rq.descricao} {!rq.obrigatorio && <span className="badge neutral">desejável</span>}
-                  </span>
-                  <span className={`badge ${rq.resultado === "ATENDIDO" ? "green" : rq.resultado === "PARCIAL" ? "yellow" : "red"}`}>
-                    {Math.round(rq.aderencia)}% · {rq.resultado === "ATENDIDO" ? "Atendido" : rq.resultado === "PARCIAL" ? "Parcial" : "Lacuna"}
-                  </span>
+            e.requisitos.map((rq) => {
+              const comprovam = rq.matriz.filter((m) => m.nivel !== "NAO");
+              return (
+                <div key={rq.id} className="requirement">
+                  <div className="req-top">
+                    <span className="req-name">
+                      {rq.descricao} {!rq.obrigatorio && <span className="badge neutral">desejável</span>}
+                    </span>
+                    <span className={`badge ${rq.resultado === "ATENDIDO" ? "green" : rq.resultado === "PARCIAL" ? "yellow" : "red"}`}>
+                      {Math.round(rq.aderencia)}% · {rq.resultado === "ATENDIDO" ? "Atendido" : rq.resultado === "PARCIAL" ? "Parcial" : "Lacuna"}
+                    </span>
+                  </div>
+                  <div className={`bar ${rq.aderencia >= 70 ? "" : rq.aderencia >= 50 ? "warn" : "bad"}`}>
+                    <i style={{ width: `${rq.aderencia}%` }} />
+                  </div>
+                  <div className="evidence">
+                    {rq.quantitativo_exigido && (
+                      <>
+                        <b>Exigido:</b> {rq.quantitativo_exigido} ·{" "}
+                      </>
+                    )}
+                    <b>Evidência:</b> {rq.evidencia || "—"}
+                    {rq.lacuna && (
+                      <>
+                        <br />
+                        <b>Lacuna:</b> {rq.lacuna}
+                      </>
+                    )}
+                    {rq.acao_recomendada && (
+                      <>
+                        <br />
+                        <b>Ação recomendada:</b> {rq.acao_recomendada}
+                      </>
+                    )}
+                  </div>
+                  <div className="evidence" style={{ marginTop: 8 }}>
+                    <b>Atestados do acervo que comprovam:</b>
+                    {comprovam.length === 0 ? (
+                      <span> nenhum atestado comprova esta exigência.</span>
+                    ) : (
+                      <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                        {comprovam.map((m) => (
+                          <li key={m.atestado_id} style={{ marginBottom: 3 }}>
+                            <b>{nomeAt(m.atestado_id)}</b>{" "}
+                            <span className={`badge ${m.nivel === "ATENDE" ? "green" : "yellow"}`}>{m.nivel === "ATENDE" ? "ATENDE" : "PARCIAL"}</span>{" "}
+                            {m.evidencia || "—"}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
-                <div className={`bar ${rq.aderencia >= 70 ? "" : rq.aderencia >= 50 ? "warn" : "bad"}`}>
-                  <i style={{ width: `${rq.aderencia}%` }} />
-                </div>
-                <div className="evidence">
-                  {rq.quantitativo_exigido && (
-                    <>
-                      <b>Exigido:</b> {rq.quantitativo_exigido} ·{" "}
-                    </>
-                  )}
-                  <b>Evidência:</b> {rq.evidencia || "—"}
-                  {rq.lacuna && (
-                    <>
-                      <br />
-                      <b>Lacuna:</b> {rq.lacuna}
-                    </>
-                  )}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </Panel>
       )}

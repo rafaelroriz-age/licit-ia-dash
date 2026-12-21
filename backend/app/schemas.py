@@ -16,6 +16,8 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     token: str
     usuario: str
+    nome: str | None = None
+    perfil: str = "usuario"
 
 
 # ----------------------------------------------------------------- atestados
@@ -93,6 +95,8 @@ class EditalResumoOut(ORM):
     status_analise: str
     status_usuario: str
     analise_parcial: bool
+    escopo_compativel: bool | None = None
+    motivo_escopo: str | None = None
     erro: str | None
     analisado_em: datetime | None
     palavra_chave_origem: str | None
@@ -193,7 +197,7 @@ class PerfilIn(BaseModel):
     palavras_excluidas: list[str] = []
     usar_palavras_atestados: bool = True
     score_minimo: int = Field(default=70, ge=0, le=100)
-    pre_score_minimo: int = Field(default=25, ge=0, le=100)
+    pre_score_minimo: int = Field(default=45, ge=0, le=100)
     max_palavras_busca: int = Field(default=20, ge=1, le=40)
     max_analises_por_sync: int = Field(default=15, ge=0, le=60)
 

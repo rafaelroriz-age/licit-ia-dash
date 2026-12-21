@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, json } from "../lib/api";
+import { api, json, setUsuario as salvarUsuario } from "../lib/api";
 
 export default function Login({ onLogin }: { onLogin: (token: string) => void }) {
   const [usuario, setUsuario] = useState("admin");
@@ -12,7 +12,11 @@ export default function Login({ onLogin }: { onLogin: (token: string) => void })
     setEnviando(true);
     setErro(null);
     try {
-      const r = await api<{ token: string }>("/auth/login", { method: "POST", body: json({ usuario, senha }) });
+      const r = await api<{ token: string; usuario: string; nome?: string | null; perfil?: string }>("/auth/login", {
+        method: "POST",
+        body: json({ usuario, senha }),
+      });
+      salvarUsuario({ usuario: r.usuario, nome: r.nome ?? null, perfil: r.perfil ?? "usuario" });
       onLogin(r.token);
     } catch (e) {
       setErro((e as Error).message);

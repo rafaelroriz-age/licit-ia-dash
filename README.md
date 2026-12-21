@@ -7,11 +7,12 @@ Painel que **lê os PDFs dos seus atestados (CATs)**, **busca sozinho as licita�
 
 ## Como usar
 
-1. Entre com o usuário e a senha (estão no arquivo `.env` local, campo `ADMIN_PASSWORD`).
-2. **Acervo técnico** → arraste os PDFs das CATs/atestados. A IA lê inclusive PDFs escaneados e extrai objeto, atividades, quantitativos e palavras-chave de busca. Tudo pode ser editado.
-3. **Configurações** → confira as UFs de interesse (padrão GO, TO, DF), palavras extras e o score mínimo (padrão 70%).
+1. Entre com o seu usuário e senha (usuários cadastrados em `APP_USERS`; o `admin` usa `ADMIN_PASSWORD` local).
+2. **Acervo técnico** → arraste os PDFs das CATs/atestados. A IA lê inclusive PDFs escaneados e extrai objeto, atividades, quantitativos e palavras-chave de busca. Tudo pode ser editado. Ao concluir a leitura, o sistema **reprocessa automaticamente** as licitações com o novo acervo (acompanhe no painel de status).
+3. **Configurações** → confira as UFs de interesse (padrão GO, TO, DF), palavras extras, pré-filtro de escopo e o score mínimo (padrão 70%).
 4. **Dashboard** → "Buscar no PNCP agora" (ou espere a busca automática diária às 07:00).
-5. **Licitações → Aderentes** mostra só o que os atestados atendem. Abra uma licitação para ver a recomendação, os requisitos com evidências, a matriz por CAT e a contagem regressiva. Marque "Acompanhar", "Vou participar" ou "Descartar".
+5. **Licitações → Aderentes** mostra só o que os atestados atendem. Abra uma licitação para ver a recomendação, quais exigências de habilitação batem com quais atestados (com evidência), o documento do PNCP lido e a contagem regressiva. Marque "Acompanhar", "Vou participar" ou "Descartar".
+6. Se o Supabase for pausado por inatividade, use o botão **"Reativar banco de dados"** exibido no topo do painel.
 
 Também dá para importar um edital pelo link do PNCP ou cadastrar um edital manualmente (com PDF ou texto).
 
@@ -27,9 +28,10 @@ GitHub Actions: CI · deploy · busca diária 07:00 · keep-alive
 ```
 
 1. **Atestado:** texto por página com `pypdfium2`; páginas escaneadas viram imagem e são transcritas pela IA; depois a IA estrutura os dados.
-2. **Busca:** cada palavra-chave do acervo é buscada no PNCP (`status=recebendo_proposta`, UFs do perfil).
-3. **Pré-filtro sem IA:** similaridade entre o objeto do edital e o acervo; termos excluídos (ex.: "aquisição de") descartam.
-4. **Análise IA:** baixa Edital/Termo de Referência do PNCP (PDF ou ZIP), recorta a qualificação técnica e cruza com cada atestado. O score é calculado no backend: ≥ 90% alta, 70–89% com ressalvas, < 70% baixa; lacuna obrigatória limita a 69%.
+2. **Busca:** perfil consolidado dos atestados (palavras-chave técnicas, atividades e objeto) é buscado no PNCP (`status=recebendo_proposta`, UFs do perfil).
+3. **Pré-filtro de escopo sem IA:** valida o objeto contra a taxonomia de serviços do acervo (edificações, instalações, estrutura, impermeabilização etc.), bloqueia credenciamentos, fornecimento de bens/materiais, locação, mão de obra terceirizada, eventos e similares, e aplica o limiar de aderência configurado (padrão 45%) antes de chamar a IA.
+4. **Análise IA:** baixa Edital/Termo de Referência/anexos do PNCP (PDF ou ZIP), recorta a qualificação técnica e cruza com cada atestado. A IA valida primeiro se o objeto está no escopo do acervo e só pontua requisitos com evidência real em matriz (ATENDE/PARCIAL/NAO). O score é calculado no backend: ≥ 90% alta, 70–89% com ressalvas, < 70% baixa; lacuna obrigatória limita a 69% e objeto fora do escopo limita a 30%.
+5. **Reavaliação automática:** ao incluir, editar, reler ou excluir um atestado, o sistema dispara nova busca e revalida as oportunidades abertas, atualizando o dashboard e indicando o reprocessamento na tela.
 
 ## Desenvolvimento local
 

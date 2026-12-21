@@ -76,6 +76,7 @@ export function EditalItem({ e }: { e: EditalResumo }) {
           <span className="small muted">Encerra {dataHora(e.data_encerramento_proposta)}</span>
           {e.status_usuario !== "novo" && <span className="badge blue">{labelUsuario(e.status_usuario)}</span>}
           {e.analise_parcial && e.status_analise === "concluida" && <span className="badge yellow">Análise parcial</span>}
+          {e.status_analise === "concluida" && e.escopo_compativel === false && <span className="badge red">Fora do escopo</span>}
           {e.status_analise === "erro" && <span className="badge red">Erro na análise</span>}
           <span className={`source-tag ${e.fonte === "pncp" ? "pncp" : ""}`}>{e.fonte === "pncp" ? "PNCP" : "Manual"}</span>
         </div>

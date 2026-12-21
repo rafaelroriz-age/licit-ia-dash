@@ -1,13 +1,35 @@
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:8000";
 
 const TOKEN_KEY = "licit_token";
+const USER_KEY = "licit_usuario";
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 export function setToken(t: string | null) {
   if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
+  else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+}
+
+export interface UsuarioLogado {
+  usuario: string;
+  nome: string | null;
+  perfil: string;
+}
+export function getUsuario(): UsuarioLogado | null {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as UsuarioLogado) : null;
+  } catch {
+    return null;
+  }
+}
+export function setUsuario(u: UsuarioLogado | null) {
+  if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
+  else localStorage.removeItem(USER_KEY);
 }
 
 export class ApiError extends Error {
@@ -114,6 +136,8 @@ export interface EditalResumo {
   status_analise: string;
   status_usuario: "novo" | "acompanhando" | "participar" | "descartado";
   analise_parcial: boolean;
+  escopo_compativel: boolean | null;
+  motivo_escopo: string | null;
   erro: string | null;
   analisado_em: string | null;
   palavra_chave_origem: string | null;

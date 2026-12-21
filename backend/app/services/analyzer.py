@@ -118,8 +118,11 @@ def obter_texto_pncp(e: Edital) -> tuple[str, str | None, bool]:
     textos: list[str] = []
     usados: list[str] = []
     parcial = False
-    for arq in pncp.listar_arquivos(e.orgao_cnpj, e.ano, e.sequencial)[:4]:
-        if len(usados) >= 2:
+    max_documentos = 3
+    for arq in pncp.listar_arquivos(e.orgao_cnpj, e.ano, e.sequencial)[:8]:
+        if len(usados) >= max_documentos:
+            break
+        if len(usados) >= 2 and PADROES_QUALIFICACAO.search("\n".join(textos)):
             break
         try:
             dados = pncp.baixar_arquivo(arq["url"])
@@ -128,7 +131,7 @@ def obter_texto_pncp(e: Edital) -> tuple[str, str | None, bool]:
             parcial = True
             continue
         for nome, pdf_bytes in texto_de_documento(dados, arq.get("titulo") or "documento"):
-            if len(usados) >= 2:
+            if len(usados) >= max_documentos:
                 break
             try:
                 texto, _, _ = extrair_texto_pdf(pdf_bytes, s.max_paginas_ocr_edital)
@@ -177,11 +180,18 @@ class RequisitoIA(BaseModel):
 
 
 class AnaliseIA(BaseModel):
+    escopo_compativel: bool = True
+    motivo_escopo: str | None = None
     derivado_do_objeto: bool = False
     requisitos: list[RequisitoIA] = Field(default_factory=list)
     justificativa: str | None = None
     risco_principal: str | None = None
     cronograma: dict[str, str | None] = Field(default_factory=dict)
+
+    @field_validator("motivo_escopo", mode="before")
+    @classmethod
+    def _motivo(cls, v: Any) -> Any:
+        return None if v is None else str(v)
 
 
 def resumo_atestados(atestados: list[Atestado]) -> list[dict[str, Any]]:
@@ -264,6 +274,15 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
                 db.commit()
 
 
+def _limite_aderencia_por_matriz(niveis: list[str]) -> float:
+    """A aderência não pode superar o que a matriz de comprovação efetivamente comprova."""
+    if "ATENDE" in niveis:
+        return 100.0
+    if "PARCIAL" in niveis:
+        return 85.0
+    return 45.0
+
+
 def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: set[int]) -> None:
     e.requisitos.clear()
     db.flush()
@@ -283,16 +302,26 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: set[int]) -> 
             acao_recomendada=r.acao_recomendada,
         )
         vistos: set[int] = set()
+        niveis: list[str] = []
         for item in r.atestados:
             if item.atestado_id in ids_validos and item.atestado_id not in vistos:
                 vistos.add(item.atestado_id)
+                niveis.append(item.nivel)
                 req.matriz.append(MatrizItem(atestado_id=item.atestado_id, nivel=item.nivel, evidencia=item.evidencia))
+        ader = min(ader, _limite_aderencia_por_matriz(niveis))
+        req.aderencia = ader
+        req.resultado = resultado_do_requisito(ader)
         e.requisitos.append(req)
         reqs_dict.append({"aderencia": ader, "obrigatorio": r.obrigatorio})
     score = calcular_score(reqs_dict)
+    escopo = bool(analise.escopo_compativel)
+    if not escopo:
+        score = min(score, 30.0)
     e.score = score
     e.faixa = faixa_do_score(score)
-    e.recomendacao = RECOMENDACOES[e.faixa]
+    e.recomendacao = "Fora do escopo do acervo" if not escopo else RECOMENDACOES[e.faixa]
+    e.escopo_compativel = escopo
+    e.motivo_escopo = analise.motivo_escopo
     e.justificativa = analise.justificativa
     e.risco_principal = analise.risco_principal
     if analise.derivado_do_objeto:

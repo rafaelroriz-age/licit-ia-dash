@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { API_URL, getToken, setOnUnauthorized, setToken } from "./lib/api";
+import { API_URL, getToken, getUsuario, setOnUnauthorized, setToken, setUsuario } from "./lib/api";
 import { ToastProvider } from "./components/Toast";
+import SupabaseBanner from "./components/SupabaseBanner";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Atestados from "./pages/Atestados";
@@ -55,8 +56,16 @@ function useServidorAcordado() {
   return acordado;
 }
 
+function iniciais(nome: string): string {
+  const partes = nome.replace(/[._-]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return "US";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+}
+
 export default function App() {
   const [token, setTok] = useState(getToken());
+  const [usuario, setUsuarioState] = useState(getUsuario());
   const navigate = useNavigate();
   const location = useLocation();
   const acordado = useServidorAcordado();
@@ -64,14 +73,24 @@ export default function App() {
   useEffect(() => {
     setOnUnauthorized(() => {
       setTok(null);
+      setUsuarioState(null);
       navigate("/login");
     });
   }, [navigate]);
 
   const sair = () => {
     setToken(null);
+    setUsuario(null);
+    setUsuarioState(null);
     setTok(null);
     navigate("/login");
+  };
+
+  const aoEntrar = (t: string) => {
+    setToken(t);
+    setTok(t);
+    setUsuarioState(getUsuario());
+    navigate("/");
   };
 
   const banner =
@@ -85,7 +104,7 @@ export default function App() {
     return (
       <ToastProvider>
         <Routes>
-          <Route path="*" element={<Login onLogin={(t) => { setToken(t); setTok(t); navigate("/"); }} />} />
+          <Route path="*" element={<Login onLogin={aoEntrar} />} />
         </Routes>
         {banner}
       </ToastProvider>
@@ -135,10 +154,13 @@ export default function App() {
               <span className="status-pill">
                 <span className="dot" /> Fonte: PNCP
               </span>
-              <span className="user-chip" title="Usuário">AD</span>
+              <span className="user-chip" title={usuario ? `${usuario.nome || usuario.usuario} (${usuario.usuario})` : "Usuário"}>
+                {usuario ? iniciais(usuario.nome || usuario.usuario) : "US"}
+              </span>
             </div>
           </header>
           <main id="main" className="page">
+            <SupabaseBanner onRecovered={() => window.location.reload()} />
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/editais" element={<Editais />} />

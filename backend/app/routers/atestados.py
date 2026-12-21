@@ -10,6 +10,7 @@ from ..models import Atestado, AtestadoArquivo
 from ..schemas import AtestadoDetalheOut, AtestadoOut, AtestadoUpdate
 from ..services import pdf
 from ..services.atestados import processar_atestado
+from ..services.sync import agendar_reavaliacao_acervo
 
 router = APIRouter(prefix="/atestados", tags=["atestados"], dependencies=[Depends(usuario_atual)])
 
@@ -55,6 +56,7 @@ async def enviar(
     db.commit()
     for a in criados:
         background.add_task(processar_atestado, a.id)
+    background.add_task(agendar_reavaliacao_acervo)
     return criados
 
 
@@ -64,9 +66,10 @@ def detalhe(atestado_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/{atestado_id}", response_model=AtestadoOut)
-def atualizar(atestado_id: int, dados: AtestadoUpdate, db: Session = Depends(get_db)):
+def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTasks, db: Session = Depends(get_db)):
     a = _obter(db, atestado_id)
-    for campo, valor in dados.model_dump(exclude_unset=True).items():
+    alterados = dados.model_dump(exclude_unset=True)
+    for campo, valor in alterados.items():
         if campo == "uf" and valor:
             valor = valor.upper()
         setattr(a, campo, valor)
@@ -74,13 +77,18 @@ def atualizar(atestado_id: int, dados: AtestadoUpdate, db: Session = Depends(get
         a.status = "pronto"
         a.erro = None
     db.commit()
+    if a.status == "pronto" and any(
+        c in alterados for c in ("objeto", "atividades", "palavras_chave", "tags", "titulo")
+    ):
+        background.add_task(agendar_reavaliacao_acervo)
     return a
 
 
 @router.delete("/{atestado_id}", status_code=204)
-def excluir(atestado_id: int, db: Session = Depends(get_db)):
+def excluir(atestado_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
     db.delete(_obter(db, atestado_id))
     db.commit()
+    background.add_task(agendar_reavaliacao_acervo)
     return Response(status_code=204)
 
 
@@ -104,4 +112,5 @@ def reprocessar(atestado_id: int, background: BackgroundTasks, db: Session = Dep
     a.erro = None
     db.commit()
     background.add_task(processar_atestado, a.id)
+    background.add_task(agendar_reavaliacao_acervo)
     return a

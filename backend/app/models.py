@@ -95,6 +95,8 @@ class Edital(Base):
     recomendacao: Mapped[str | None] = mapped_column(String(60))
     justificativa: Mapped[str | None] = mapped_column(Text)
     risco_principal: Mapped[str | None] = mapped_column(Text)
+    escopo_compativel: Mapped[bool | None] = mapped_column(Boolean)
+    motivo_escopo: Mapped[str | None] = mapped_column(Text)
     # pendente | aguardando | analisando | concluida | erro | descartado_prefiltro
     status_analise: Mapped[str] = mapped_column(String(30), default="pendente", index=True)
     # novo | acompanhando | participar | descartado
@@ -155,7 +157,7 @@ class PerfilBusca(Base):
     palavras_excluidas: Mapped[list] = mapped_column(JSON, default=list)
     usar_palavras_atestados: Mapped[bool] = mapped_column(Boolean, default=True)
     score_minimo: Mapped[int] = mapped_column(Integer, default=70)
-    pre_score_minimo: Mapped[int] = mapped_column(Integer, default=25)
+    pre_score_minimo: Mapped[int] = mapped_column(Integer, default=45)
     max_palavras_busca: Mapped[int] = mapped_column(Integer, default=20)
     max_analises_por_sync: Mapped[int] = mapped_column(Integer, default=15)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, onupdate=agora)

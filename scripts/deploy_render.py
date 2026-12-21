@@ -40,7 +40,19 @@ def main() -> int:
         {"key": "JWT_SECRET", "value": env["JWT_SECRET"]},
         {"key": "CRON_TOKEN", "value": env["CRON_TOKEN"]},
         {"key": "CORS_ORIGINS", "value": "https://rafaelroriz-age.github.io"},
+        {"key": "AUTO_REAVALIAR_ATESTADOS", "value": env.get("AUTO_REAVALIAR_ATESTADOS") or "true"},
     ]
+    for key in (
+        "APP_USERS",
+        "SUPABASE_PROJECT_REF",
+        "SUPABASE_ACCESS_TOKEN",
+        "SUPABASE_REFRESH_TOKEN",
+        "SUPABASE_OAUTH_CLIENT_ID",
+        "SUPABASE_OAUTH_CLIENT_SECRET",
+        "RENDER_API_KEY",
+    ):
+        if env.get(key):
+            env_vars.append({"key": key, "value": env[key]})
     existentes = c.get("/services", params={"name": NOME, "limit": 20}).raise_for_status().json()
     servico = next((s["service"] for s in existentes if s["service"]["name"] == NOME), None)
     if servico is None:
@@ -72,6 +84,16 @@ def main() -> int:
         print("Serviço criado:", servico["id"])
     else:
         print("Serviço já existe:", servico["id"], "— atualizando variáveis e disparando deploy")
+        atuais = c.get(f"/services/{servico['id']}/env-vars").raise_for_status().json()
+        preservar = {
+            item["envVar"]["key"]: item["envVar"].get("value") or ""
+            for item in atuais
+            if item.get("envVar", {}).get("key") in ("SUPABASE_ACCESS_TOKEN", "SUPABASE_REFRESH_TOKEN")
+        }
+        for ev in env_vars:
+            if ev["key"] in preservar and preservar[ev["key"]]:
+                ev["value"] = preservar[ev["key"]]
+        env_vars.append({"key": "RENDER_SERVICE_ID", "value": servico["id"]})
         c.put(f"/services/{servico['id']}/env-vars", json=env_vars).raise_for_status()
         c.post(f"/services/{servico['id']}/deploys", json={}).raise_for_status()
 

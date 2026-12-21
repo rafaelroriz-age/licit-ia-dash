@@ -67,6 +67,54 @@ def test_saude_e_auth(client):
     assert r.status_code == 401
 
 
+def test_dois_usuarios(client):
+    r = client.post("/api/auth/login", json={"usuario": "admin", "senha": "senha-teste"})
+    assert r.status_code == 200 and r.json()["usuario"] == "admin"
+    r = client.post("/api/auth/login", json={"usuario": "carlos.duarte", "senha": "senha-carlos-teste"})
+    assert r.status_code == 200
+    corpo = r.json()
+    assert corpo["usuario"] == "Carlos.duarte" and corpo["perfil"] == "usuario"
+    headers = {"Authorization": f"Bearer {corpo['token']}"}
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["usuario"] == "Carlos.duarte" and me["nome"] == "Carlos Duarte"
+    assert client.post("/api/auth/login", json={"usuario": "Carlos.duarte", "senha": "errada"}).status_code == 401
+
+
+def test_supabase_reativar_endpoints(client, auth, monkeypatch):
+    from app.services import supabase_admin
+
+    assert client.get("/api/infra/supabase").status_code == 401
+    dict_ok = {"configurado": True, "status": "ACTIVE_HEALTHY", "ativo": True, "mensagem": "Banco de dados ativo."}
+    monkeypatch.setattr(supabase_admin, "status_projeto", lambda: dict_ok)
+    monkeypatch.setattr(supabase_admin, "reativar_projeto", lambda: {**dict_ok, "status": "COMING_UP", "ativo": False})
+    assert client.get("/api/infra/supabase", headers=auth).json()["ativo"] is True
+    r = client.post("/api/infra/supabase/reativar", headers=auth)
+    assert r.status_code == 200 and r.json()["status"] == "COMING_UP"
+
+
+def test_upload_dispara_reavaliacao(client, auth, monkeypatch):
+    from app.routers import atestados as rotas_atestados
+    from app.services import sync as sync_mod
+
+    monkeypatch.setattr(atestados, "chat_json", fake_chat_json)
+    monkeypatch.setattr(atestados, "transcrever_imagens", lambda imgs, nums: {n: "CAT transcrita " * 10 for n in nums})
+    chamadas: list[str] = []
+
+    class FakeSettings:
+        auto_reavaliar_atestados = True
+
+    monkeypatch.setattr(sync_mod, "get_settings", lambda: FakeSettings())
+    monkeypatch.setattr(sync_mod, "iniciar_execucao", lambda origem: (type("R", (), {"id": 1})(), True))
+    monkeypatch.setattr(sync_mod, "executar_sync", lambda run_id: chamadas.append(f"sync:{run_id}"))
+    assert rotas_atestados.agendar_reavaliacao_acervo is sync_mod.agendar_reavaliacao_acervo
+
+    r = client.post(
+        "/api/atestados", headers=auth, files=[("arquivos", ("cat.pdf", pdf_escaneado(), "application/pdf"))]
+    )
+    assert r.status_code == 201
+    assert chamadas == ["sync:1"]
+
+
 def test_fluxo_completo(client, auth, monkeypatch):
     monkeypatch.setattr(atestados, "chat_json", fake_chat_json)
     monkeypatch.setattr(analyzer, "chat_json", fake_chat_json)
