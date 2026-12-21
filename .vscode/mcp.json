@@ -53,6 +53,24 @@
       "env": {
         "FIGMA_API_KEY": "${env:FIGMA_API_KEY}"
       }
+    },
+    "supabase": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--access-token",
+        "${env:SUPABASE_ACCESS_TOKEN}",
+        "--project-ref",
+        "${env:SUPABASE_PROJECT_REF}"
+      ],
+      "env": {
+        "SUPABASE_ACCESS_TOKEN": "${env:SUPABASE_ACCESS_TOKEN}",
+        "SUPABASE_PROJECT_REF": "${env:SUPABASE_PROJECT_REF}"
+      }
     }
   }
 }
