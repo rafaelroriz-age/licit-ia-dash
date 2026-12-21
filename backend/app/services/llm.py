@@ -49,9 +49,11 @@ def _post(payload: dict[str, Any]) -> dict[str, Any]:
     raise LLMError(f"DeepSeek indisponível: {ultimo_erro}")
 
 
-def _conteudo(resp: dict[str, Any]) -> str:
+def _conteudo(resp: dict[str, Any]) -> tuple[str, str]:
+    """Retorna (conteúdo, finish_reason). O modelo pode gastar o limite em raciocínio e truncar o JSON."""
     try:
-        return (resp["choices"][0]["message"].get("content") or "").strip()
+        escolha = resp["choices"][0]
+        return (escolha["message"].get("content") or "").strip(), escolha.get("finish_reason") or ""
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMError("Resposta inesperada da DeepSeek") from exc
 
@@ -72,19 +74,24 @@ def _extrair_json(texto: str) -> dict[str, Any]:
     return dados
 
 
-def chat_json(system: str, user: str | list[dict[str, Any]], max_tokens: int = 8000) -> dict[str, Any]:
-    """Chamada com response_format=json_object; repete em resposta vazia/JSON inválido."""
+def chat_json(system: str, user: str | list[dict[str, Any]], max_tokens: int = 12000) -> dict[str, Any]:
+    """Chamada com response_format=json_object; repete em resposta vazia/truncada/JSON inválido."""
     s = get_settings()
     payload = {
         "model": s.deepseek_model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": 0,
-        "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
+    limite = max_tokens
     ultimo: Exception | None = None
-    for _ in range(3):
-        texto = _conteudo(_post(payload))
+    for _ in range(4):
+        payload["max_tokens"] = limite
+        texto, motivo = _conteudo(_post(payload))
+        if motivo == "length":
+            ultimo = LLMError("Resposta truncada da DeepSeek (limite de tokens)")
+            limite = min(limite * 2, 96_000)
+            continue
         if not texto:
             ultimo = LLMError("Resposta vazia da DeepSeek")
             continue
@@ -112,12 +119,20 @@ def transcrever_imagens(imagens_jpeg: list[bytes], numeros_pagina: list[int]) ->
         "model": s.deepseek_model,
         "messages": [{"role": "user", "content": partes}],
         "temperature": 0,
-        "max_tokens": 4000 * len(imagens_jpeg) + 500,
         "response_format": {"type": "json_object"},
     }
+    limite = 6000 * len(imagens_jpeg) + 4000
     ultimo: Exception | None = None
-    for _ in range(3):
-        texto = _conteudo(_post(payload))
+    for _ in range(4):
+        payload["max_tokens"] = limite
+        texto, motivo = _conteudo(_post(payload))
+        if motivo == "length":
+            ultimo = LLMError("Transcrição truncada da DeepSeek (limite de tokens)")
+            limite = min(limite * 2, 96_000)
+            continue
+        if not texto:
+            ultimo = LLMError("Resposta vazia da DeepSeek")
+            continue
         try:
             dados = _extrair_json(texto)
             saida: dict[int, str] = {}

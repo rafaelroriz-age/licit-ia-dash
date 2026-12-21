@@ -249,7 +249,7 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
             bruto = chat_json(
                 carregar_prompt("analisar_edital"),
                 json.dumps(entrada, ensure_ascii=False, default=str),
-                max_tokens=12000,
+                max_tokens=24000,
             )
             analise = AnaliseIA.model_validate(bruto)
             salvar_analise(db, e, analise, {a.id for a in atestados})

@@ -10,6 +10,9 @@ import time
 import httpx
 from _comum import ler_env, login
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def ok(cond: bool, msg: str) -> None:
     print(("OK   " if cond else "FALHA") + " " + msg)

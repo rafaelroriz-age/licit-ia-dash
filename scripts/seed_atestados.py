@@ -9,6 +9,9 @@ import time
 
 from _comum import RAIZ, ler_env, login
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()

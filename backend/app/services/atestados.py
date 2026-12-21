@@ -111,7 +111,7 @@ def processar_atestado(atestado_id: int) -> None:
             bruto = chat_json(
                 carregar_prompt("extrair_atestado"),
                 f"Arquivo: {a.arquivo_nome}\n\nTexto do documento:\n{texto[:80_000]}",
-                max_tokens=6000,
+                max_tokens=12000,
             )
             dados = AtestadoIA.model_validate(bruto)
             a.numero_cat = dados.numero_cat

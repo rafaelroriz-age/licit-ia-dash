@@ -3,7 +3,7 @@
 Painel que **lê os PDFs dos seus atestados (CATs)**, **busca sozinho as licitações abertas no PNCP** e **entrega só as que o seu acervo técnico atende**, com índice de aderência, matriz de comprovação (requisito × atestado × evidência) e prazos.
 
 - **Painel:** https://rafaelroriz-age.github.io/licit-ia-dash/
-- **API:** __API_URL__ (documentação em `/api/docs`)
+- **API:** https://licit-ia-api.onrender.com (documentação em `/api/docs`)
 
 ## Como usar
 
