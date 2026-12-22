@@ -102,3 +102,33 @@
 | `Engenheiro Frontend` | E1, E2, E3, E4, E5, E6, E7 |
 | `Especialista UI/UX` | E2, E5, E7 |
 | `engenheiro-software` | E8 |
+
+---
+
+## Backlog operacional — revisão da busca por acervo (22/12/2026)
+
+Prioridade P0: confiabilidade/segurança de produção. P1: qualidade da descoberta.
+P2: evolução do produto. Este quadro complementa o backlog original; critérios
+de aceite são propostas de implementação, não funcionalidades já entregues.
+
+| ID | Prioridade | Tipo | História / constatação | Critério de aceite |
+| --- | --- | --- | --- | --- |
+| BUS-01 | P0 | Confiabilidade | Persistir jobs e eventos no PostgreSQL (hoje BackgroundTasks e pendência em memória dependem do processo Render). | Reiniciar durante coleta, OCR ou análise não duplica tarefas; job retoma do último checkpoint com heartbeat, lease e tentativas limitadas. |
+| BUS-02 | P0 | Confiabilidade | Concorrência entre análises manuais e sync ainda depende de estados sem claim atômico. | Dois workers não analisam o mesmo edital simultaneamente; teste concorrente no PostgreSQL. |
+| BUS-03 | P0 | Qualidade | A IA pode usar objeto quando PDF/TR não está disponível e produzir score alto; precisa separar indicação preliminar de validação documental. | Sem evidência documental, mostrar "análise preliminar"; nunca recomendar participação como habilitação confirmada; explicitar documentos faltantes. |
+| BUS-04 | P1 | IA e pesquisa | Avaliar precisão/recall do novo perfil lexical e calibrar limiar por acervo/atividade; taxonomia de engenharia não cobre todos os domínios. | Dataset anotado de editais relevantes e irrelevantes (incluindo sinônimos), report de precisão/recall e custo de IA, limiar versionado. |
+| BUS-05 | P1 | Pesquisa | Paginação fixa de 2 páginas por consulta pode perder certames; termos similares podem trazer duplicatas. | Orçamento de requisições, cursor/checkpoint e cobertura por consulta/UF, com deduplicação e métricas; verificar contrato real de pesquisa PNCP. |
+| BUS-06 | P1 | UX | Explicar cada pré-seleção e permitir revisar falsos positivos/negativos. | Exibir termos coincidentes, pré-score e motivo de descarte; amostra de excluídos revisável; feedback não altera resultados sem nova avaliação. |
+| BUS-07 | P1 | Pesquisa | Implementar busca híbrida lexical + embeddings (pgvector), sem substituir regras explícitas do cliente. | Reranking com similaridade semântica, avaliação lado a lado e fallback lexical; sem aumento não aprovado do custo. |
+| BUS-08 | P1 | Dados | Editais abertos antigos e revogados precisam de atualização oficial, mesmo sem aparecer em novas consultas. | Atualizar situação, prazos e hashes dos documentos, invalidar resultado quando objeto/TR muda e notificar cliente. |
+| BUS-09 | P1 | Observabilidade | Hoje o progresso é texto/counters; falta telemetria estruturada de etapas, falhas, descartes e cobertura real. | Eventos persistidos e API com etapas, total/completados, jobs pendentes, custo, latência, contagem de falhas por fonte; dashboard de operação. |
+| BUS-10 | P1 | Produto | Alertas de nova oportunidade aderente e prazo crítico. | Preferências e resumo por canal, deduplicação, opt-out, link para edital e evidência no acervo. |
+| BUS-11 | P1 | Segurança | A aplicação compartilha acervo entre contas (modelo atual de empresa única). Avaliar requisito antes de atender empresas distintas. | Se multiempresa for requerido, isolamento por organização em todas as queries, arquivos, jobs e permissões; testes de acesso cruzado. |
+| BUS-12 | P2 | Produto | Assistente de lacunas de habilitação por requisito e plano de evidências. | Checklist exportável com CAT, trecho, quantitativos, lacuna e prazo; aprovação humana explícita. |
+| BUS-13 | P2 | Produto | Perfil de busca revisável com categorias, termos e exclusões específicos por atividade. | Usuário pré-visualiza e aprova termos técnicos, sem enviar conteúdo sensível ou identificadores ao PNCP; versionamento e auditoria. |
+
+**Validação da entrega atual:** triagem antes de gravar novos editais, consultas
+derivadas do acervo, prévia das consultas salvas, progresso por etapa, respeito à
+UF/exclusões, retomada da fila após reinício, reavaliação pendente no mesmo
+processo e indicação de falhas parciais. O perfil é heurístico; não representa
+habilitação técnica comprovada e não garante cobertura integral do PNCP.

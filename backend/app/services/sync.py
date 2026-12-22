@@ -11,13 +11,14 @@ from ..db import SessionLocal, agora
 from ..models import Atestado, Edital, PerfilBusca, SyncRun
 from . import pncp
 from .analyzer import analisar_edital
-from .matcher import PreFiltro, contem_excluida, montar_palavras_busca
+from .matcher import PreFiltro, contem_excluida
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
+_agendamento = threading.RLock()
 _pendente = False
 PAGINAS_POR_TERMO = 2
-STATUS_REAVALIAVEIS = ("pendente", "aguardando", "descartado_prefiltro")
+STATUS_REAVALIAVEIS = ("pendente", "aguardando", "descartado_prefiltro", "erro")
 ORIGENS_REAVALIACAO = ("atestado", "acervo")
 EXCLUIDAS_PADRAO = [
     "medicamento",
@@ -61,13 +62,14 @@ def _log(db, run: SyncRun, msg: str) -> None:
 
 def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
     """Cria um SyncRun; se já houver um rodando há menos de 90 min, devolve o existente."""
-    with SessionLocal() as db:
+    with _agendamento, SessionLocal() as db:
         rodando = db.scalars(select(SyncRun).where(SyncRun.status == "executando").order_by(SyncRun.id.desc())).first()
-        if rodando and rodando.iniciado_em > agora() - timedelta(minutes=90):
+        if rodando and (_lock.locked() or rodando.iniciado_em > agora() - timedelta(minutes=90)):
             return rodando, False
         if rodando:
             rodando.status = "erro"
-            rodando.etapa = "Interrompido (servidor reiniciou)"
+            rodando.finalizado_em = agora()
+            rodando.etapa = "Busca anterior expirou; inicie uma nova busca."
         run = SyncRun(origem=origem)
         db.add(run)
         db.commit()
@@ -76,68 +78,94 @@ def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
 
 
 def agendar_reavaliacao_acervo() -> None:
-    """Chamado após cadastro/edição/exclusão de atestado: reavalia as oportunidades com o novo acervo."""
+    """Agrupa alterações do acervo ocorridas durante uma busca em uma próxima execução."""
     global _pendente
     if not get_settings().auto_reavaliar_atestados:
         return
-    run, novo = iniciar_execucao("atestado")
+    with _agendamento:
+        run, novo = iniciar_execucao("atestado")
+        if not novo:
+            _pendente = True
     if novo:
         executar_sync(run.id)
-    elif not _lock.locked():
-        _pendente = True
 
 
 def executar_sync(run_id: int) -> None:
-    if not _lock.acquire(blocking=False):
-        return
-    try:
-        _executar(run_id)
-    finally:
-        _lock.release()
-    _iniciar_reavaliacao_pendente()
-
-
-def _iniciar_reavaliacao_pendente() -> None:
     global _pendente
-    if not _pendente:
-        return
-    _pendente = False
-    run, novo = iniciar_execucao("atestado")
-    if novo:
-        executar_sync(run.id)
+    # Espera pela execução em curso em vez de abandonar silenciosamente o SyncRun.
+    with _lock:
+        while True:
+            _executar(run_id)
+            with _agendamento:
+                if not _pendente:
+                    return
+                run, novo = iniciar_execucao("atestado")
+                if not novo:
+                    return  # outra execução já agendada consumirá a pendência
+                _pendente = False
+                run_id = run.id
+
+
+def _avaliar(filtro: PreFiltro, perfil: PerfilBusca, titulo: str | None, objeto: str | None, uf: str | None):
+    texto = f"{titulo or ''} {objeto or ''}"
+    av = filtro.avaliar(texto)
+    excl = contem_excluida(texto, perfil.palavras_excluidas or [])
+    if perfil.ufs and (uf or "").upper() not in {u.upper() for u in perfil.ufs}:
+        motivo = "UF fora do perfil de busca"
+    elif excl:
+        motivo = f"termo excluído '{excl}'"
+    elif av["bloqueio"]:
+        motivo = f"fora do escopo ({av['bloqueio']})"
+    elif not av["escopo_ok"]:
+        motivo = "sem evidência técnica no acervo"
+    elif av["score"] < perfil.pre_score_minimo:
+        motivo = f"pré-score {av['score']} abaixo do mínimo {perfil.pre_score_minimo}"
+    else:
+        motivo = None
+    return av, motivo
 
 
 def _executar(run_id: int) -> None:
     with SessionLocal() as db:
         run = db.get(SyncRun, run_id)
-        if run is None:
+        if run is None or run.status != "executando":
             return
         try:
             perfil = obter_perfil(db)
             atestados = list(db.scalars(select(Atestado).where(Atestado.status == "pronto")))
             if not atestados:
+                # Ao remover o último atestado, não conservar recomendações baseadas em evidências antigas.
+                for e in db.scalars(select(Edital).where(Edital.status_analise == "concluida")):
+                    e.status_analise = "descartado_prefiltro" if e.fonte == "pncp" else "pendente"
+                    e.erro = "Sem atestados processados para comprovar aderência."
+                db.commit()
                 raise ValueError("Nenhum atestado processado. Cadastre os PDFs dos atestados primeiro.")
-            dicts = [atestado_dict(a) for a in atestados]
-            termos = montar_palavras_busca(
-                dicts, perfil.palavras_chave_extra or [], perfil.usar_palavras_atestados, perfil.max_palavras_busca
+            filtro = PreFiltro([atestado_dict(a) for a in atestados])
+            termos = filtro.termos_busca(
+                perfil.palavras_chave_extra or [], perfil.usar_palavras_atestados, perfil.max_palavras_busca
             )
             if not termos:
-                raise ValueError("Sem palavras-chave de busca: configure-as em Configurações.")
+                raise ValueError("Sem termos técnicos de busca: revise objetos/atividades do acervo em Atestados.")
             ufs_txt = ", ".join(perfil.ufs or ["todo o Brasil"])
-            _log(db, run, f"Buscando no PNCP com {len(termos)} termos extraídos do acervo ({ufs_txt})")
+            _log(db, run, f"Perfil técnico: {len(atestados)} atestados, {len(termos)} consultas ({ufs_txt})")
+            _log(db, run, f"Consultas selecionadas: {' | '.join(termos)}")
 
-            # 1) busca + upsert
+            # 1) busca direcionada e pré-filtro antes de inserir novos editais.
             agora_ = agora()
             vistos: set[str] = set()
-            for termo in termos:
+            falhas_pncp = sucessos_pncp = descartados_novos = 0
+            for i, termo in enumerate(termos, start=1):
+                _log(db, run, f"Buscando no PNCP {i} de {len(termos)}: {termo} (perfil do acervo)")
                 for pagina in range(1, PAGINAS_POR_TERMO + 1):
                     try:
                         total, itens = pncp.buscar_editais(termo, perfil.ufs or None, pagina)
+                        sucessos_pncp += 1
                     except pncp.PncpError as exc:
+                        falhas_pncp += 1
                         _log(db, run, f"PNCP falhou para '{termo}': {exc}")
                         break
                     for it in itens:
-                        if it.data_encerramento_proposta and it.data_encerramento_proposta < agora_:
+                        if it.data_encerramento_proposta and it.data_encerramento_proposta <= agora_:
                             continue
                         if it.numero_controle_pncp in vistos:
                             continue
@@ -147,17 +175,30 @@ def _executar(run_id: int) -> None:
                             select(Edital).where(Edital.numero_controle_pncp == it.numero_controle_pncp)
                         ).first()
                         if existente is None:
-                            db.add(novo_edital(it, termo))
+                            av, motivo = _avaliar(filtro, perfil, it.titulo, it.objeto, it.uf)
+                            if motivo:
+                                descartados_novos += 1
+                                continue
+                            e = novo_edital(it, termo)
+                            e.pre_score = av["score"]
+                            db.add(e)
                             run.novos += 1
                         else:
-                            existente.data_encerramento_proposta = (
-                                it.data_encerramento_proposta or existente.data_encerramento_proposta
-                            )
+                            for campo in ("titulo", "objeto", "uf", "data_encerramento_proposta"):
+                                valor = getattr(it, campo)
+                                if valor is not None and valor != "":
+                                    setattr(existente, campo, valor)
                     db.commit()
                     if pagina * 50 >= total:
                         break
 
-            # 2) pré-filtro de escopo sobre TODOS os editais abertos (limpa falsos positivos antigos)
+            # 2) Revalida os registros existentes com o mesmo perfil, inclusive UFs alteradas.
+            _log(
+                db,
+                run,
+                f"2. Filtrando pelo acervo: {run.encontrados} encontrados; "
+                f"{descartados_novos} novos fora do perfil ignorados",
+            )
             abertos = list(
                 db.scalars(
                     select(Edital).where(
@@ -169,78 +210,70 @@ def _executar(run_id: int) -> None:
                 )
             )
             revalidar_analisados = run.origem in ORIGENS_REAVALIACAO
-            filtro = PreFiltro(dicts, [f"{e.titulo or ''} {e.objeto or ''}" for e in abertos])
-            candidatos: list[tuple[Edital, bool]] = []
+            candidatos: list[Edital] = []
             for e in abertos:
-                if e.fonte == "manual":
-                    if e.status_analise in ("pendente", "aguardando", "descartado_prefiltro"):
-                        candidatos.append((e, False))
+                if e.status_usuario == "descartado" or e.status_analise == "analisando":
                     continue
-                texto = f"{e.titulo or ''} {e.objeto or ''}"
-                av = filtro.avaliar(texto)
-                e.pre_score = av["score"]
-                excl = contem_excluida(e.objeto or "", perfil.palavras_excluidas or [])
-                motivo = (
-                    f"termo excluído '{excl}'"
-                    if excl
-                    else (f"fora do escopo ({av['bloqueio']})" if av["bloqueio"] else None)
-                )
-                dentro_do_escopo = (
-                    not excl and av["escopo_ok"] and not av["bloqueio"] and av["score"] >= perfil.pre_score_minimo
-                )
-                if not dentro_do_escopo:
-                    e.status_analise = "descartado_prefiltro"
-                    e.erro = f"Descartado: {motivo}" if motivo else None
-                    continue
-                e.erro = None
-                if e.status_analise in STATUS_REAVALIAVEIS:
+                manual = e.fonte == "manual" or e.palavra_chave_origem == "importação manual"
+                if not manual:
+                    av, motivo = _avaliar(filtro, perfil, e.titulo, e.objeto, e.uf)
+                    e.pre_score = av["score"]
+                    if motivo:
+                        e.status_analise = "descartado_prefiltro"
+                        e.erro = f"Descartado: {motivo}"
+                        continue
+                if e.status_analise in STATUS_REAVALIAVEIS or (
+                    revalidar_analisados and e.status_analise == "concluida"
+                ):
                     e.status_analise = "aguardando"
-                    candidatos.append((e, False))
-                elif revalidar_analisados and e.status_analise in ("concluida", "erro"):
-                    candidatos.append((e, True))
+                    e.erro = None
+                    candidatos.append(e)
             db.commit()
-
             candidatos.sort(
-                key=lambda par: (
-                    -(par[0].pre_score or 0),
-                    par[0].data_encerramento_proposta or agora_ + timedelta(days=999),
+                key=lambda e: (
+                    -(e.pre_score or 0),
+                    e.data_encerramento_proposta or agora_ + timedelta(days=999),
                 )
             )
             run.candidatos = len(candidatos)
-            fila = [e.id for e, _ in candidatos[: perfil.max_analises_por_sync]]
-            dentro_escopo = sum(
-                1 for e in abertos if e.fonte != "manual" and e.status_analise != "descartado_prefiltro"
-            )
+            fila = [e.id for e in candidatos[: perfil.max_analises_por_sync]]
             _log(
                 db,
                 run,
-                f"Pré-filtro pelo acervo: {run.candidatos} candidatos de {len(abertos)} editais abertos "
-                f"({dentro_escopo} dentro do escopo técnico); validando {len(fila)} com IA",
+                f"2. Pré-filtro concluído: {len(candidatos)} na fila de validação; "
+                f"{len(fila)} nesta execução; {len(candidatos) - len(fila)} para as próximas buscas",
             )
 
-            # 3) análise IA
-            total_fila = len(fila)
+            # 3) Somente candidatos pré-selecionados (ou importados manualmente) são enviados à IA.
+            falhas_ia = 0
             for i, edital_id in enumerate(fila, start=1):
                 e_antes = db.get(Edital, edital_id)
-                titulo_edital = ((e_antes.objeto if e_antes else None) or "")[:80]
-                _log(db, run, f"Validando com IA {i} de {total_fila}: {titulo_edital}")
-                analisar_edital(edital_id)
+                if not e_antes or e_antes.status_usuario == "descartado" or e_antes.status_analise != "aguardando":
+                    continue
+                titulo_edital = (e_antes.objeto or e_antes.titulo or "")[:80]
+                manual = e_antes.fonte == "manual"
+                _log(db, run, f"Validando com IA {i} de {len(fila)}: {titulo_edital}")
+                analisar_edital(edital_id, baixar_documentos=not manual)
                 db.expire_all()
                 run = db.get(SyncRun, run_id)
-                run.analisados = i
                 e = db.get(Edital, edital_id)
-                if e and e.status_analise == "concluida" and (e.score or 0) >= perfil.score_minimo:
-                    run.aderentes += 1
+                if e and e.status_analise == "concluida":
+                    run.analisados += 1
+                    if e.escopo_compativel is not False and (e.score or 0) >= perfil.score_minimo:
+                        run.aderentes += 1
+                else:
+                    falhas_ia += 1
                 db.commit()
 
-            run.status = "concluido"
+            run.status = "erro" if not sucessos_pncp else "parcial" if falhas_pncp or falhas_ia else "concluido"
             run.finalizado_em = agora()
-            _log(
-                db,
-                run,
-                f"Concluído: {run.aderentes} aderentes após validar {run.analisados} editais com IA "
-                f"({run.candidatos} dentro do escopo de {run.encontrados} encontrados)",
+            resumo = (
+                f"{run.encontrados} encontrados no PNCP; {descartados_novos} novos ignorados; "
+                f"{run.analisados} validados com IA; {run.aderentes} aderentes"
             )
+            if falhas_pncp or falhas_ia:
+                resumo += f"; falhas: PNCP {falhas_pncp}, IA {falhas_ia}"
+            _log(db, run, resumo)
         except Exception as exc:  # noqa: BLE001
             log.exception("Sync %s falhou", run_id)
             db.rollback()

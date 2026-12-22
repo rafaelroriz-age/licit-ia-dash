@@ -9,7 +9,8 @@ from ..db import agora, get_db
 from ..models import Atestado, Edital, SyncRun
 from ..schemas import KpisOut, PerfilIn, PerfilOut, SyncRunOut
 from ..services import supabase_admin
-from ..services.sync import executar_sync, iniciar_execucao, obter_perfil
+from ..services.matcher import PreFiltro
+from ..services.sync import atestado_dict, executar_sync, iniciar_execucao, obter_perfil
 
 router = APIRouter(tags=["sistema"])
 
@@ -43,6 +44,21 @@ def supabase_reativar() -> dict:
 @router.get("/perfil", response_model=PerfilOut, dependencies=[Depends(usuario_atual)])
 def ler_perfil(db: Session = Depends(get_db)):
     return obter_perfil(db)
+
+
+@router.get("/perfil/termos", dependencies=[Depends(usuario_atual)])
+def termos_perfil(db: Session = Depends(get_db)) -> dict:
+    perfil = obter_perfil(db)
+    atestados = list(db.scalars(select(Atestado).where(Atestado.status == "pronto")))
+    consolidado = PreFiltro([atestado_dict(a) for a in atestados])
+    return {
+        "atestados": len(atestados),
+        "termos": consolidado.termos_busca(
+            perfil.palavras_chave_extra or [], perfil.usar_palavras_atestados, perfil.max_palavras_busca
+        )
+        if atestados
+        else [],
+    }
 
 
 @router.put("/perfil", response_model=PerfilOut, dependencies=[Depends(usuario_atual)])
@@ -91,7 +107,13 @@ def kpis(db: Session = Depends(get_db)):
         or 0,
         editais_monitorados=contar(aberto),
         analisados=contar(aberto, analisado),
-        aderentes=contar(aberto, analisado, nao_descartado, Edital.score >= perfil.score_minimo),
+        aderentes=contar(
+            aberto,
+            analisado,
+            nao_descartado,
+            Edital.escopo_compativel.is_not(False),
+            Edital.score >= perfil.score_minimo,
+        ),
         alta=contar(aberto, analisado, nao_descartado, Edital.faixa == "alta"),
         ressalvas=contar(aberto, analisado, nao_descartado, Edital.faixa == "ressalvas"),
         baixa=contar(aberto, analisado, nao_descartado, Edital.faixa == "baixa"),
@@ -105,6 +127,7 @@ def kpis(db: Session = Depends(get_db)):
             analisado,
             nao_descartado,
             Edital.score >= perfil.score_minimo,
+            Edital.escopo_compativel.is_not(False),
             Edital.data_encerramento_proposta > agora_,
             Edital.data_encerramento_proposta <= agora_ + timedelta(days=7),
         ),

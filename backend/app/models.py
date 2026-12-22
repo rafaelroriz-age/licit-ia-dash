@@ -170,7 +170,7 @@ class SyncRun(Base):
     origem: Mapped[str] = mapped_column(String(20), default="manual")
     iniciado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
     finalizado_em: Mapped[datetime | None] = mapped_column(DateTime)
-    # executando | concluido | erro
+    # executando | concluido | parcial | erro
     status: Mapped[str] = mapped_column(String(20), default="executando")
     etapa: Mapped[str | None] = mapped_column(String(200))
     encontrados: Mapped[int] = mapped_column(Integer, default=0)

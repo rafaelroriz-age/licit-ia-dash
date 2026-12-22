@@ -71,3 +71,32 @@ def test_prefiltro_escopo_estrito():
 
     cred = f.avaliar("Credenciamento de empresas para manutenção de ar condicionado")
     assert cred["bloqueio"] == "credenciamento" and cred["score"] == 0
+
+
+def test_consultas_usam_objeto_atividades_e_tags_sem_keywords():
+    a = {
+        "objeto": "Levantamento topográfico",
+        "atividades": [{"descricao": "Georreferenciamento de imóveis rurais"}],
+        "tags": ["Cartografia digital"],
+    }
+    termos = montar_palavras_busca([a], [], True, 20)
+    assert "levantamento topografico" in termos
+    assert "cartografia digital" in termos
+    assert any("georreferenciamento" in t for t in termos)
+    assert PreFiltro([a]).avaliar("Contratação de levantamento topográfico cadastral")["escopo_ok"]
+    assert not PreFiltro([a]).avaliar("Renovação de licenças de software")["escopo_ok"]
+
+
+def test_genericos_nao_entram_nem_abrem_escopo():
+    a = {"palavras_chave": ["reforma", "obras", "empresa", "manutenção", "engenharia", "Instalações elétricas"]}
+    termos = montar_palavras_busca([a], [], True, 20)
+    assert not {"reforma", "obras", "empresa", "manutencao", "engenharia"} & set(termos)
+    assert "instalacoes eletricas" in termos
+    f = PreFiltro([a])
+    assert not f.avaliar("Renovação anual de assinatura de licenças de software")["escopo_ok"]
+
+
+def test_bloqueio_nao_exclui_obra_com_licenca():
+    f = PreFiltro([ATESTADO])
+    assert f.avaliar("Reforma de edificação com instalações elétricas e licença ambiental")["escopo_ok"]
+    assert not f.avaliar("Renovação de licenças de software para a escola")["escopo_ok"]

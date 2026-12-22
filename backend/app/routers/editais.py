@@ -48,6 +48,7 @@ def listar(
         stmt = stmt.where(
             Edital.status_analise == "concluida",
             Edital.score >= perfil.score_minimo,
+            Edital.escopo_compativel.is_not(False),
             Edital.status_usuario != "descartado",
             _aberto(),
         )

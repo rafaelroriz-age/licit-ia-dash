@@ -9,7 +9,7 @@ from sqlalchemy import select
 from . import db as dbmod
 from .config import get_settings
 from .db import Base, SessionLocal, agora
-from .models import Atestado, SyncRun
+from .models import Atestado, Edital, SyncRun
 from .routers import atestados, auth, editais, sistema
 from .services.sync import obter_perfil
 
@@ -22,7 +22,10 @@ def _limpar_tarefas_interrompidas() -> None:
         for run in s.scalars(select(SyncRun).where(SyncRun.status == "executando")):
             run.status = "erro"
             run.finalizado_em = agora()
-            run.etapa = "Interrompido (servidor reiniciou)"
+            run.etapa = "Busca interrompida por reinício. Busque novamente para continuar a fila."
+        for edital in s.scalars(select(Edital).where(Edital.status_analise == "analisando")):
+            edital.status_analise = "aguardando"
+            edital.erro = "Validação interrompida; será retomada na próxima busca."
         for a in s.scalars(select(Atestado).where(Atestado.status == "processando")):
             a.status = "erro"
             a.erro = "Leitura interrompida pelo reinício do servidor; clique em Reler."

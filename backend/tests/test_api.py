@@ -186,7 +186,16 @@ def test_fluxo_completo(client, auth, monkeypatch):
             data_encerramento_proposta=fim,
         ),
     ]
-    monkeypatch.setattr(pncp, "buscar_editais", lambda termo, ufs=None, pagina=1, tamanho=50: (len(itens), itens))
+    consultas = []
+
+    def buscar(termo, ufs=None, pagina=1, tamanho=50):
+        consultas.append(termo)
+        return len(itens), itens
+
+    monkeypatch.setattr(pncp, "buscar_editais", buscar)
+    preview = client.get("/api/perfil/termos", headers=auth).json()
+    assert preview["atestados"] == 1
+    assert "reforma de edificacao" in preview["termos"]
     monkeypatch.setattr(pncp, "detalhe_compra", lambda *a: (_ for _ in ()).throw(pncp.PncpError("off")))
     monkeypatch.setattr(pncp, "listar_arquivos", lambda *a: [])
 
@@ -195,8 +204,10 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert r.status_code == 202
     run = client.get("/api/sync/status", headers=auth).json()[0]
     assert run["status"] == "concluido", run["log"]
-    assert run["encontrados"] == 3 and run["novos"] == 3
+    assert run["encontrados"] == 3 and run["novos"] == 1
     assert run["analisados"] == 1 and run["aderentes"] == 1
+    assert consultas == preview["termos"]
+    assert "2 novos ignorados" in run["etapa"]
 
     aderentes = client.get("/api/editais?filtro=aderentes", headers=auth).json()
     assert len(aderentes) == 1
@@ -208,10 +219,10 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert ed["analise_parcial"] is True  # sem documentos do PNCP
 
     descartados = client.get("/api/editais?filtro=descartados", headers=auth).json()
-    assert len(descartados) == 2
+    assert len(descartados) == 0  # novos fora do perfil não são armazenados
 
     k = client.get("/api/kpis/resumo", headers=auth).json()
-    assert k["atestados"] == 1 and k["aderentes"] == 1 and k["alta"] == 1 and k["editais_monitorados"] == 3
+    assert k["atestados"] == 1 and k["aderentes"] == 1 and k["alta"] == 1 and k["editais_monitorados"] == 1
 
     # --- CRUD edital manual
     r = client.post(

@@ -55,3 +55,15 @@ def test_busca_filtra_uf(monkeypatch):
     total, itens = pncp.buscar_editais("reforma", [uf])
     assert total == dados["total"]
     assert itens and all(i.uf == uf for i in itens)
+
+
+def test_resposta_invalida_gera_erro_controlado(monkeypatch):
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {"erro": "temporário"}
+
+    monkeypatch.setattr(pncp, "_get", lambda *a, **kw: Resp())
+    with pytest.raises(pncp.PncpError):
+        pncp.buscar_editais("instalações elétricas")
