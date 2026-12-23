@@ -5,7 +5,7 @@ import logging
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 
 from ..config import get_settings
@@ -14,6 +14,7 @@ from ..models import Atestado, Edital, MatrizItem, Requisito
 from . import pdf, pncp
 from .atestados import extrair_texto_pdf
 from .llm import carregar_prompt, chat_json
+from .matcher import PreFiltro, normalizar_frase
 
 log = logging.getLogger(__name__)
 
@@ -167,6 +168,8 @@ class RequisitoIA(BaseModel):
     categoria: str | None = None
     obrigatorio: bool = True
     quantitativo_exigido: str | None = None
+    exige_cat: StrictBool | None = None
+    evidencia_cat: str | None = None
     aderencia: float = 0
     evidencia: str | None = None
     lacuna: str | None = None
@@ -199,6 +202,7 @@ def resumo_atestados(atestados: list[Atestado]) -> list[dict[str, Any]]:
         {
             "atestado_id": a.id,
             "numero_cat": a.numero_cat,
+            "categoria_acervo": a.categoria_acervo,
             "titulo": a.titulo,
             "contratante": a.contratante,
             "objeto": a.objeto,
@@ -239,30 +243,25 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
                     e.analise_parcial = parcial
             db.commit()
 
+            if e.fonte == "manual" and e.texto_edital:
+                e.analise_parcial = False
             trechos = e.texto_edital or ""
             if not trechos.strip():
                 e.analise_parcial = True
             entrada = {
-                "edital": {
-                    "orgao": e.orgao_nome,
-                    "uf": e.uf,
-                    "municipio": e.municipio,
-                    "modalidade": e.modalidade,
-                    "titulo": e.titulo,
-                    "objeto": e.objeto,
-                    "informacao_complementar": (e.informacao_complementar or "")[:4000],
-                },
-                "trechos_do_edital": recortar_trechos(trechos)
-                or "(documentos do edital indisponíveis — analise pelo objeto)",
-                "atestados": resumo_atestados(atestados),
+                "titulo": e.titulo,
+                "objeto": e.objeto,
+                "trechos_do_edital": recortar_trechos(trechos),
             }
-            bruto = chat_json(
-                carregar_prompt("analisar_edital"),
-                json.dumps(entrada, ensure_ascii=False, default=str),
-                max_tokens=24000,
-            )
-            analise = AnaliseIA.model_validate(bruto)
-            salvar_analise(db, e, analise, {a.id for a in atestados})
+            analise = analisar_com_cat(entrada, atestados, parcial=e.analise_parcial)
+            # A classificação pode ter mudado enquanto a IA processava.
+            db.flush()
+            db.expire_all()
+            atuais = list(db.scalars(select(Atestado).where(Atestado.status == "pronto")))
+            permitidos = {
+                i: {a.id for a in atuais if elegivel_cat(a, r.exige_cat)} for i, r in enumerate(analise.requisitos)
+            }
+            salvar_analise(db, e, analise, permitidos)
             db.commit()
         except Exception as exc:  # noqa: BLE001
             log.exception("Falha ao analisar edital %s", edital_id)
@@ -274,16 +273,155 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
                 db.commit()
 
 
+COM_CAT = "acervo_tecnico_com_cat"
+SEM_CAT = "acervo_tecnico_sem_cat"
+
+
+def elegivel_cat(a: Atestado, exige_cat: bool | None) -> bool:
+    """Pendentes nunca podem comprovar requisito; o número sozinho não comprova a CAT."""
+    if a.status != "pronto" or exige_cat is None:
+        return False
+    com_cat = a.categoria_acervo == COM_CAT and bool((a.numero_cat or "").strip())
+    return com_cat if exige_cat else com_cat or a.categoria_acervo == SEM_CAT
+
+
+class ResultadoMatching(BaseModel):
+    requisito_id: int
+    aderencia: float = 0
+    evidencia: str | None = None
+    lacuna: str | None = None
+    acao_recomendada: str | None = None
+    atestados: list[AtestadoNivelIA] = Field(default_factory=list)
+
+
+class MatchingIA(BaseModel):
+    resultados: list[ResultadoMatching] = Field(default_factory=list)
+
+
+def classificar_evidencia(r: RequisitoIA, texto: str) -> bool | None:
+    """A classificação deve ter citação encontrada no edital, não apenas inferência da IA."""
+    evidencia = normalizar_frase(r.evidencia_cat or "")
+    if not evidencia or not texto or f" {evidencia} " not in f" {normalizar_frase(texto)} ":
+        return None
+    padrao_cat = r"\bcat\b|certidao de acervo tecnico"
+    menciona_cat = bool(re.search(padrao_cat, evidencia))
+    dispensa_explicita = bool(re.search(r"\bsem cat\b|dispens|nao (?:se )?exig|nao (?:sera )?obrig", evidencia))
+    if r.exige_cat is True and (not menciona_cat or dispensa_explicita):
+        return None
+    if r.exige_cat is False and re.search(padrao_cat, normalizar_frase(texto)) and not dispensa_explicita:
+        # Quando o edital cita CAT em alguma cláusula, ausência na citação isolada não prova dispensa.
+        return None
+    return r.exige_cat
+
+
+def _matching_grupo(
+    requisitos: list[tuple[int, RequisitoIA]], atestados: list[Atestado], objeto: str | None = None
+) -> dict[int, ResultadoMatching]:
+    if not requisitos or not atestados:
+        return {}
+    entrada = {
+        "objeto_edital": objeto,
+        "requisitos": [
+            {
+                "requisito_id": i,
+                **r.model_dump(exclude={"atestados", "aderencia", "evidencia", "lacuna", "acao_recomendada"}),
+            }
+            for i, r in requisitos
+        ],
+        "atestados": resumo_atestados(atestados),
+    }
+    bruto = chat_json(carregar_prompt("matching_cat"), json.dumps(entrada, ensure_ascii=False), max_tokens=18000)
+    resultados = MatchingIA.model_validate(bruto)
+    ids = {a.id for a in atestados}
+    validos = {i for i, _ in requisitos}
+    saida = {}
+    for r in resultados.resultados:
+        if r.requisito_id not in validos or r.requisito_id in saida:
+            continue
+        r.atestados = [a for a in r.atestados if a.atestado_id in ids]
+        r.aderencia = min(max(0, r.aderencia), _limite_aderencia_por_matriz([a.nivel for a in r.atestados]))
+        if not any(a.nivel != "NAO" for a in r.atestados):
+            r.evidencia = None
+        saida[r.requisito_id] = r
+    return saida
+
+
+def analisar_com_cat(entrada: dict, atestados: list[Atestado], parcial: bool = False) -> AnaliseIA:
+    """Extração independente do acervo; matching com pools elegíveis por requisito."""
+    texto = entrada.get("trechos_do_edital") or ""
+    if not texto.strip():
+        return AnaliseIA(
+            derivado_do_objeto=True,
+            justificativa="Documentos indisponíveis. Não é possível verificar a exigência de CAT.",
+            risco_principal="Anexar o edital completo para validar a habilitação.",
+        )
+    bruto = chat_json(
+        carregar_prompt("extrair_requisitos_cat"), json.dumps(entrada, ensure_ascii=False), max_tokens=10000
+    )
+    analise = AnaliseIA.model_validate(bruto)
+    # Nunca aceitar matches/justificativas produzidos pela extração, que não recebeu acervo.
+    perfil = PreFiltro(
+        [
+            {"objeto": a.objeto, "atividades": a.atividades, "palavras_chave": a.palavras_chave, "tags": a.tags}
+            for a in atestados
+        ]
+    )
+    resultado_escopo = perfil.avaliar(entrada.get("objeto") or "")
+    analise.escopo_compativel = not bool(resultado_escopo["bloqueio"])
+    analise.motivo_escopo = resultado_escopo["bloqueio"]
+    analise.risco_principal = None
+    for r in analise.requisitos:
+        r.exige_cat = None if analise.derivado_do_objeto else classificar_evidencia(r, texto)
+        if r.exige_cat is None:
+            r.evidencia_cat = None
+        r.aderencia, r.atestados, r.evidencia = 0, [], None
+        r.lacuna = None
+        r.acao_recomendada = None
+
+    com = [a for a in atestados if elegivel_cat(a, True)]
+    sem = [a for a in atestados if elegivel_cat(a, False) and a.categoria_acervo == SEM_CAT]
+    exige = [(i, r) for i, r in enumerate(analise.requisitos) if r.exige_cat is True]
+    dispensa = [(i, r) for i, r in enumerate(analise.requisitos) if r.exige_cat is False]
+    resultados = _matching_grupo(exige, com, entrada.get("objeto"))
+    sem_resultados = _matching_grupo(dispensa, sem, entrada.get("objeto"))
+    # CAT como fallback somente para requisitos sem CAT obrigatória não atendidos pelo acervo sem CAT.
+    faltantes = [(i, r) for i, r in dispensa if i not in sem_resultados or sem_resultados[i].aderencia < 70]
+    fallback = _matching_grupo(faltantes, com, entrada.get("objeto"))
+    resultados.update(sem_resultados)
+    for i, r in fallback.items():
+        if i not in resultados or r.aderencia > resultados[i].aderencia:
+            resultados[i] = r
+    for i, r in enumerate(analise.requisitos):
+        if r.exige_cat is None:
+            r.lacuna = "Exigência de CAT indeterminada: revisar o edital."
+            r.acao_recomendada = "Conferir a cláusula original de qualificação técnica."
+        elif i not in resultados:
+            r.lacuna = "Nenhum atestado da categoria elegível comprovou este requisito."
+        else:
+            m = resultados[i]
+            r.aderencia, r.atestados, r.evidencia, r.lacuna, r.acao_recomendada = (
+                m.aderencia,
+                m.atestados,
+                m.evidencia,
+                m.lacuna,
+                m.acao_recomendada,
+            )
+    analise.justificativa = "Matching por requisito com filtro determinístico da categoria de acervo."
+    if parcial or any(r.exige_cat is None for r in analise.requisitos):
+        analise.risco_principal = "Leitura parcial ou requisito de CAT indeterminado; revisar documentação."
+    return analise
+
+
 def _limite_aderencia_por_matriz(niveis: list[str]) -> float:
     """A aderência não pode superar o que a matriz de comprovação efetivamente comprova."""
     if "ATENDE" in niveis:
         return 100.0
     if "PARCIAL" in niveis:
-        return 85.0
+        return 69.0
     return 45.0
 
 
-def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: set[int]) -> None:
+def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: dict[int, set[int]]) -> None:
     e.requisitos.clear()
     db.flush()
     reqs_dict = []
@@ -295,6 +433,8 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: set[int]) -> 
             categoria=(r.categoria or None),
             obrigatorio=r.obrigatorio,
             quantitativo_exigido=r.quantitativo_exigido,
+            exige_cat=r.exige_cat,
+            evidencia_cat=r.evidencia_cat,
             aderencia=ader,
             resultado=resultado_do_requisito(ader),
             evidencia=r.evidencia,
@@ -304,22 +444,37 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: set[int]) -> 
         vistos: set[int] = set()
         niveis: list[str] = []
         for item in r.atestados:
-            if item.atestado_id in ids_validos and item.atestado_id not in vistos:
+            if item.atestado_id in ids_validos.get(ordem, set()) and item.atestado_id not in vistos:
                 vistos.add(item.atestado_id)
                 niveis.append(item.nivel)
                 req.matriz.append(MatrizItem(atestado_id=item.atestado_id, nivel=item.nivel, evidencia=item.evidencia))
         ader = min(ader, _limite_aderencia_por_matriz(niveis))
+        if r.exige_cat is None or not any(n != "NAO" for n in niveis):
+            req.evidencia = None
         req.aderencia = ader
         req.resultado = resultado_do_requisito(ader)
         e.requisitos.append(req)
         reqs_dict.append({"aderencia": ader, "obrigatorio": r.obrigatorio})
+    cats = [r.exige_cat for r in analise.requisitos]
+    e.exige_cat = True if True in cats else False if cats and all(c is False for c in cats) else None
+    indeterminado = not cats or any(c is None for c in cats)
+    if analise.derivado_do_objeto or indeterminado:
+        e.analise_parcial = True
     score = calcular_score(reqs_dict)
+    if e.analise_parcial:
+        score = min(score, 69.0)
     escopo = bool(analise.escopo_compativel)
     if not escopo:
         score = min(score, 30.0)
     e.score = score
     e.faixa = faixa_do_score(score)
-    e.recomendacao = "Fora do escopo do acervo" if not escopo else RECOMENDACOES[e.faixa]
+    e.recomendacao = (
+        "Revisar documentação e exigência de CAT"
+        if e.analise_parcial
+        else "Fora do escopo do acervo"
+        if not escopo
+        else RECOMENDACOES[e.faixa]
+    )
     e.escopo_compativel = escopo
     e.motivo_escopo = analise.motivo_escopo
     e.justificativa = analise.justificativa

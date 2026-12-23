@@ -1,10 +1,16 @@
 import { useRef, useState, type FormEvent } from "react";
-import { api, json, type Atestado, type Atividade } from "../lib/api";
+import { api, json, type Atestado, type Atividade, type CategoriaAcervo } from "../lib/api";
 import { useAsync, useInterval } from "../lib/hooks";
 import { data, moeda } from "../lib/format";
 import { Empty, ErrorBox, Loading, Modal, Panel } from "../components/ui";
 import { useToast } from "../components/Toast";
 import SyncPanel from "../components/SyncPanel";
+
+const CATEGORIAS: Record<CategoriaAcervo, string> = {
+  acervo_tecnico_com_cat: "Com CAT",
+  acervo_tecnico_sem_cat: "Sem CAT",
+  pendente: "Pendente de classificação",
+};
 
 export default function Atestados() {
   const toast = useToast();
@@ -14,6 +20,7 @@ export default function Atestados() {
   const [editando, setEditando] = useState<Atestado | null>(null);
   const [vendo, setVendo] = useState<Atestado | null>(null);
   const [busca, setBusca] = useState("");
+  const [categoria, setCategoria] = useState<CategoriaAcervo | "todos">("todos");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const processando = (lista || []).some((a) => a.status === "processando");
@@ -83,6 +90,7 @@ export default function Atestados() {
   };
 
   const filtrados = (lista || []).filter((a) => {
+    if (categoria !== "todos" && (a.categoria_acervo ?? "pendente") !== categoria) return false;
     if (!busca.trim()) return true;
     const t = `${a.titulo} ${a.objeto} ${a.contratante} ${a.numero_cat} ${a.tags.join(" ")} ${a.palavras_chave.join(" ")}`.toLowerCase();
     return t.includes(busca.toLowerCase());
@@ -128,11 +136,20 @@ export default function Atestados() {
         step="2"
         acoes={<input className="search-input" placeholder="Buscar no acervo…" value={busca} onChange={(e) => setBusca(e.target.value)} />}
       >
+        <div className="row" style={{ flexWrap: "wrap", marginBottom: 14 }}>
+          <button className={`btn ${categoria === "todos" ? "primary" : "ghost"}`} onClick={() => setCategoria("todos")}>Todos ({lista?.length ?? 0})</button>
+          {(Object.keys(CATEGORIAS) as CategoriaAcervo[]).map((c) => (
+            <button key={c} className={`btn ${categoria === c ? "primary" : "ghost"}`} onClick={() => setCategoria(c)}>
+              {CATEGORIAS[c]} ({(lista || []).filter((a) => (a.categoria_acervo ?? "pendente") === c).length})
+            </button>
+          ))}
+        </div>
+        <div className="hint" style={{ marginBottom: 12 }}>Confirme a categoria em Editar após conferir o PDF. Documentos pendentes ajudam a buscar oportunidades, mas não comprovam requisitos na matriz.</div>
         {error && <ErrorBox msg={error} onRetry={() => reload()} />}
         {loading && !lista ? (
           <Loading />
         ) : filtrados.length === 0 ? (
-          <Empty titulo="Nenhum atestado ainda">Envie os PDFs acima para começar.</Empty>
+          <Empty titulo="Nenhum atestado neste filtro">Altere o filtro ou envie um PDF.</Empty>
         ) : (
           <div className="cert-grid">
             {filtrados.map((a) => (
@@ -147,6 +164,7 @@ export default function Atestados() {
                   )}
                   {a.status === "erro" && <span className="badge red">Erro</span>}
                 </div>
+                <div><span className={`badge ${a.categoria_acervo === "acervo_tecnico_com_cat" ? "green" : a.categoria_acervo === "acervo_tecnico_sem_cat" ? "blue" : "yellow"}`}>{CATEGORIAS[a.categoria_acervo ?? "pendente"]}</span></div>
                 <div className="cert-meta">
                   {a.numero_cat ? `CAT ${a.numero_cat} · ` : ""}
                   {a.contratante || "—"}
@@ -252,6 +270,7 @@ function EditarAtestado({ a, onClose, onSalvo }: { a: Atestado; onClose: () => v
   const [f, setF] = useState({
     titulo: a.titulo || "",
     numero_cat: a.numero_cat || "",
+    categoria_acervo: a.categoria_acervo ?? "pendente",
     profissional: a.profissional || "",
     empresa_contratada: a.empresa_contratada || "",
     contratante: a.contratante || "",
@@ -277,6 +296,7 @@ function EditarAtestado({ a, onClose, onSalvo }: { a: Atestado; onClose: () => v
         method: "PATCH",
         body: json({
           ...f,
+          numero_cat: f.numero_cat.trim() || null,
           uf: f.uf ? f.uf.toUpperCase().slice(0, 2) : null,
           valor: numBR(f.valor),
           data_inicio: f.data_inicio || null,
@@ -304,8 +324,15 @@ function EditarAtestado({ a, onClose, onSalvo }: { a: Atestado; onClose: () => v
             <input value={f.titulo} onChange={set("titulo")} />
           </div>
           <div className="field">
-            <label>Nº da CAT / atestado</label>
+            <label>Nº da CAT (se houver)</label>
             <input value={f.numero_cat} onChange={set("numero_cat")} />
+          </div>
+          <div className="field">
+            <label>Categoria confirmada no PDF</label>
+            <select value={f.categoria_acervo} onChange={set("categoria_acervo")}>
+              {(Object.keys(CATEGORIAS) as CategoriaAcervo[]).map((c) => <option key={c} value={c}>{CATEGORIAS[c]}</option>)}
+            </select>
+            <div className="hint">Com CAT exige número e conferência do documento. Sem CAT não admite número de CAT.</div>
           </div>
           <div className="field">
             <label>Contratante</label>

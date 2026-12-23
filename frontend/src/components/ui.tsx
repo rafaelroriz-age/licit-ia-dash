@@ -51,11 +51,12 @@ export function Panel({ titulo, sub, acoes, children, step }: { titulo: string; 
   );
 }
 
-export function ScorePill({ e }: { e: Pick<EditalResumo, "score" | "faixa" | "status_analise"> }) {
+export function ScorePill({ e }: { e: Pick<EditalResumo, "score" | "faixa" | "status_analise" | "exige_cat" | "analise_parcial"> }) {
   if (e.score === null || e.status_analise !== "concluida") {
     const t = e.status_analise === "analisando" || e.status_analise === "aguardando" ? "IA…" : "—";
     return <div className="score-pill none">{t}</div>;
   }
+  if (e.exige_cat == null || e.analise_parcial) return <div className="score-pill none" title="Classificação CAT ou análise documental pendente">Revisar</div>;
   return <div className={`score-pill ${e.faixa}`}>{Math.round(e.score)}%</div>;
 }
 
@@ -75,7 +76,7 @@ export function EditalItem({ e }: { e: EditalResumo }) {
           <span className={`badge ${cor}`}>⏱ {r.texto}</span>
           <span className="small muted">Encerra {dataHora(e.data_encerramento_proposta)}</span>
           {e.status_usuario !== "novo" && <span className="badge blue">{labelUsuario(e.status_usuario)}</span>}
-          {e.analise_parcial && e.status_analise === "concluida" && <span className="badge yellow">Análise parcial</span>}
+          {(e.analise_parcial || e.exige_cat == null) && e.status_analise === "concluida" && <span className="badge yellow">Revisão documental</span>}
           {e.status_analise === "concluida" && e.escopo_compativel === false && <span className="badge red">Fora do escopo</span>}
           {e.status_analise === "erro" && <span className="badge red">Erro na análise</span>}
           <span className={`source-tag ${e.fonte === "pncp" ? "pncp" : ""}`}>{e.fonte === "pncp" ? "PNCP" : "Manual"}</span>

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 from app.services import analyzer, atestados, pncp
@@ -52,10 +53,27 @@ ANALISE_IA = {
 }
 
 
+TEXTO_EDITAL_CAT = "QUALIFICAÇÃO TÉCNICA: admitido atestado sem CAT para reforma de 400 m² e instalações elétricas."
+
+
 def fake_chat_json(system, user, max_tokens=8000):
     if "acervo técnico" in system and "UM documento" in system:
         return ATESTADO_IA
-    return ANALISE_IA
+    if "Extraia requisitos" in system:
+        return {
+            **ANALISE_IA,
+            "requisitos": [
+                {**r, "exige_cat": False, "evidencia_cat": TEXTO_EDITAL_CAT} for r in ANALISE_IA["requisitos"]
+            ],
+        }
+    if "Avalie somente os requisitos" in system:
+        return {
+            "resultados": [
+                {**ANALISE_IA["requisitos"][r["requisito_id"]], "requisito_id": r["requisito_id"]}
+                for r in json.loads(user)["requisitos"]
+            ]
+        }
+    raise AssertionError("Prompt não previsto")
 
 
 def test_saude_e_auth(client):
@@ -131,6 +149,13 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert a["paginas_ocr"] == 1
     assert a["uf"] == "GO" and a["valor"] == 2275849.55
     assert a["atividades"][0]["quantidade"] == 840.61
+    assert a["categoria_acervo"] == "pendente"
+    assert (
+        client.patch(
+            f"/api/atestados/{aid}", headers=auth, json={"categoria_acervo": "acervo_tecnico_com_cat"}
+        ).status_code
+        == 200
+    )
 
     r = client.post("/api/atestados", headers=auth, files=[("arquivos", ("x.txt", b"nao e pdf", "text/plain"))])
     assert r.status_code == 415
@@ -197,7 +222,7 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert preview["atestados"] == 1
     assert "reforma de edificacao" in preview["termos"]
     monkeypatch.setattr(pncp, "detalhe_compra", lambda *a: (_ for _ in ()).throw(pncp.PncpError("off")))
-    monkeypatch.setattr(pncp, "listar_arquivos", lambda *a: [])
+    monkeypatch.setattr(analyzer, "obter_texto_pncp", lambda e: (TEXTO_EDITAL_CAT, "edital.pdf", False))
 
     assert client.post("/api/sync", headers={"X-Cron-Token": "errado"}).status_code == 401
     r = client.post("/api/sync", headers={"X-Cron-Token": "cron-teste"})
@@ -212,17 +237,17 @@ def test_fluxo_completo(client, auth, monkeypatch):
     aderentes = client.get("/api/editais?filtro=aderentes", headers=auth).json()
     assert len(aderentes) == 1
     ed = client.get(f"/api/editais/{aderentes[0]['id']}", headers=auth).json()
-    assert ed["score"] == 92.5 and ed["faixa"] == "alta"
+    assert ed["score"] == 84.5 and ed["faixa"] == "ressalvas"
     assert len(ed["requisitos"]) == 2
     assert [m["atestado_id"] for m in ed["requisitos"][0]["matriz"]] == [aid]
     assert ed["cronograma"]["esclarecimento_ate"] == "2027-01-05T18:00"
-    assert ed["analise_parcial"] is True  # sem documentos do PNCP
+    assert ed["analise_parcial"] is False and ed["exige_cat"] is False
 
     descartados = client.get("/api/editais?filtro=descartados", headers=auth).json()
     assert len(descartados) == 0  # novos fora do perfil não são armazenados
 
     k = client.get("/api/kpis/resumo", headers=auth).json()
-    assert k["atestados"] == 1 and k["aderentes"] == 1 and k["alta"] == 1 and k["editais_monitorados"] == 1
+    assert k["atestados"] == 1 and k["aderentes"] == 1 and k["ressalvas"] == 1 and k["editais_monitorados"] == 1
 
     # --- CRUD edital manual
     r = client.post(
@@ -232,7 +257,7 @@ def test_fluxo_completo(client, auth, monkeypatch):
             "titulo": "Edital manual",
             "objeto": "Reforma de prédio público com 500 m²",
             "uf": "go",
-            "texto_edital": "QUALIFICAÇÃO TÉCNICA: atestado de reforma de 400 m²",
+            "texto_edital": TEXTO_EDITAL_CAT,
             "data_encerramento_proposta": fim.isoformat(timespec="minutes"),
         },
     )

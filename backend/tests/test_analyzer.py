@@ -43,6 +43,6 @@ def test_recorte_prioriza_qualificacao():
 
 def test_aderencia_limitada_pela_matriz():
     assert _limite_aderencia_por_matriz(["ATENDE", "NAO"]) == 100
-    assert _limite_aderencia_por_matriz(["PARCIAL"]) == 85
+    assert _limite_aderencia_por_matriz(["PARCIAL"]) == 69
     assert _limite_aderencia_por_matriz(["NAO"]) == 45
     assert _limite_aderencia_por_matriz([]) == 45

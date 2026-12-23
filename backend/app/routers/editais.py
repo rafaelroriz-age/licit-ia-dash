@@ -49,6 +49,8 @@ def listar(
             Edital.status_analise == "concluida",
             Edital.score >= perfil.score_minimo,
             Edital.escopo_compativel.is_not(False),
+            Edital.exige_cat.is_not(None),
+            Edital.analise_parcial.is_(False),
             Edital.status_usuario != "descartado",
             _aberto(),
         )
@@ -189,6 +191,7 @@ async def enviar_arquivo(
     texto, _, _ = extrair_texto_pdf(dados, get_settings().max_paginas_ocr_edital)
     e.texto_edital = recortar_trechos(texto)
     e.documento_analisado = arquivo.filename
+    e.analise_parcial = False
     e.status_analise = "aguardando"
     db.commit()
     background.add_task(analisar_edital, e.id, False)
