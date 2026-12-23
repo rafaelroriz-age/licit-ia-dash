@@ -81,7 +81,8 @@ def _get(url: str, params: dict[str, Any] | None = None, tentativas: int = 4) ->
             ultimo = exc
             espera = 2 + i * 4
             log.warning("PNCP falhou (%s) em %s; nova tentativa em %ss", exc, url, espera)
-            time.sleep(espera)
+            if i + 1 < tentativas:
+                time.sleep(espera)
     raise PncpError(f"PNCP indisponível: {ultimo}")
 
 
@@ -129,12 +130,18 @@ def buscar_editais(
     r = _get(SEARCH_URL, params)
     if r.status_code != 200:
         raise PncpError(f"Busca PNCP HTTP {r.status_code}")
-    dados = r.json()
-    itens = [e for e in (mapear_item_busca(i) for i in dados.get("items", [])) if e]
+    try:
+        dados = r.json()
+        if not isinstance(dados, dict) or not isinstance(dados.get("items"), list):
+            raise ValueError("estrutura inesperada")
+        total = int(dados.get("total") or 0)
+        itens = [e for e in (mapear_item_busca(i) for i in dados["items"] if isinstance(i, dict)) if e]
+    except (ValueError, TypeError) as exc:
+        raise PncpError("Resposta inválida da busca PNCP") from exc
     if ufs:
         alvo = {u.upper() for u in ufs}
         itens = [e for e in itens if (e.uf or "").upper() in alvo]
-    return int(dados.get("total") or 0), itens
+    return total, itens
 
 
 def mapear_detalhe(d: dict[str, Any]) -> EditalPncp:

@@ -192,7 +192,7 @@ export interface SyncRun {
   origem: string;
   iniciado_em: string;
   finalizado_em: string | null;
-  status: "executando" | "concluido" | "erro";
+  status: "executando" | "concluido" | "parcial" | "erro";
   etapa: string | null;
   encontrados: number;
   novos: number;

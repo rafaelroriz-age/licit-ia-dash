@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, json, type Atestado, type Perfil } from "../lib/api";
+import { api, json, type Perfil } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import { ErrorBox, Loading, Panel } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -9,7 +9,7 @@ const lista = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolea
 export default function Configuracoes() {
   const toast = useToast();
   const perfil = useAsync(() => api<Perfil>("/perfil"), []);
-  const atestados = useAsync(() => api<Atestado[]>("/atestados"), []);
+  const termosPerfil = useAsync(() => api<{ atestados: number; termos: string[] }>("/perfil/termos"), []);
   const [f, setF] = useState<null | { ufs: string; extras: string; excluidas: string; usar: boolean; score: number; pre: number; maxPalavras: number; maxAnalises: number }>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -31,7 +31,6 @@ export default function Configuracoes() {
   if (perfil.error) return <ErrorBox msg={perfil.error} onRetry={() => perfil.reload()} />;
   if (!f) return <Loading />;
 
-  const doAcervo = [...new Set((atestados.data || []).flatMap((a) => a.palavras_chave))];
 
   const salvar = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -52,6 +51,7 @@ export default function Configuracoes() {
       });
       toast("Perfil salvo. Vale para a próxima busca no PNCP.");
       perfil.reload(true);
+      termosPerfil.reload(true);
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -69,9 +69,16 @@ export default function Configuracoes() {
         <div className="field">
           <label>
             <input type="checkbox" checked={f.usar} onChange={(e) => setF({ ...f, usar: e.target.checked })} style={{ width: "auto", marginRight: 8 }} />
-            Usar as palavras-chave extraídas dos atestados ({doAcervo.length})
+            Gerar consultas a partir dos objetos, atividades, palavras-chave e tags dos atestados
           </label>
-          {doAcervo.length > 0 && <div className="hint">{doAcervo.join(" · ")}</div>}
+          <div className="hint">O pré-filtro pelo acervo permanece ativo mesmo quando as consultas são apenas manuais.</div>
+          {termosPerfil.data && (
+            <div className="hint">
+              <b>Consultas do perfil salvo ({termosPerfil.data.termos.length})</b> · {termosPerfil.data.atestados} atestados processados
+              <div>{termosPerfil.data.termos.join(" · ") || "Nenhum termo disponível. Revise seu acervo e salve o perfil."}</div>
+            </div>
+          )}
+          {termosPerfil.error && <div className="hint">Não foi possível carregar as consultas do perfil salvo.</div>}
         </div>
         <div className="form-row">
           <div className="field">
@@ -100,7 +107,7 @@ export default function Configuracoes() {
             </div>
           </div>
           <div className="field">
-            <label>Máximo de palavras-chave por busca</label>
+            <label>Máximo de consultas técnicas por busca</label>
             <input type="number" min={1} max={40} value={f.maxPalavras} onChange={(e) => setF({ ...f, maxPalavras: Number(e.target.value) })} />
           </div>
           <div className="field">
