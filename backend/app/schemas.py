@@ -1,7 +1,9 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+CategoriaAcervo = Literal["pendente", "acervo_tecnico_com_cat", "acervo_tecnico_sem_cat"]
 
 
 class ORM(BaseModel):
@@ -27,6 +29,7 @@ class AtestadoOut(ORM):
     id: int
     arquivo_nome: str
     numero_cat: str | None
+    categoria_acervo: CategoriaAcervo = "pendente"
     titulo: str | None
     profissional: str | None
     empresa_contratada: str | None
@@ -53,7 +56,8 @@ class AtestadoDetalheOut(AtestadoOut):
 
 
 class AtestadoUpdate(BaseModel):
-    numero_cat: str | None = None
+    numero_cat: str | None = Field(default=None, max_length=120)
+    categoria_acervo: CategoriaAcervo | None = None
     titulo: str | None = None
     profissional: str | None = None
     empresa_contratada: str | None = None
@@ -95,6 +99,7 @@ class EditalResumoOut(ORM):
     status_analise: str
     status_usuario: str
     analise_parcial: bool
+    exige_cat: bool | None = None
     escopo_compativel: bool | None = None
     motivo_escopo: str | None = None
     erro: str | None
@@ -115,6 +120,8 @@ class RequisitoOut(ORM):
     categoria: str | None
     obrigatorio: bool
     quantitativo_exigido: str | None
+    exige_cat: bool | None = None
+    evidencia_cat: str | None = None
     aderencia: float
     resultado: str
     evidencia: str | None

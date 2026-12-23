@@ -1,13 +1,13 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..auth import usuario_atual
 from ..config import get_settings
 from ..db import get_db
-from ..models import Atestado, AtestadoArquivo
-from ..schemas import AtestadoDetalheOut, AtestadoOut, AtestadoUpdate
+from ..models import Atestado, AtestadoArquivo, Edital
+from ..schemas import AtestadoDetalheOut, AtestadoOut, AtestadoUpdate, CategoriaAcervo
 from ..services import pdf
 from ..services.atestados import processar_atestado
 from ..services.sync import agendar_reavaliacao_acervo
@@ -23,8 +23,16 @@ def _obter(db: Session, atestado_id: int) -> Atestado:
 
 
 @router.get("", response_model=list[AtestadoOut])
-def listar(db: Session = Depends(get_db)):
-    return list(db.scalars(select(Atestado).order_by(Atestado.criado_em.desc(), Atestado.id.desc())))
+def listar(categoria: CategoriaAcervo | None = None, db: Session = Depends(get_db)):
+    stmt = select(Atestado).order_by(Atestado.criado_em.desc(), Atestado.id.desc())
+    if categoria:
+        stmt = stmt.where(Atestado.categoria_acervo == categoria)
+    return list(db.scalars(stmt))
+
+
+def invalidar_analises(db: Session) -> None:
+    # O histórico permanece guardado, mas não deve ser apresentado como comprovação atual.
+    db.execute(update(Edital).where(Edital.status_analise == "concluida").values(status_analise="aguardando"))
 
 
 @router.post("", response_model=list[AtestadoOut], status_code=201)
@@ -69,6 +77,20 @@ def detalhe(atestado_id: int, db: Session = Depends(get_db)):
 def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTasks, db: Session = Depends(get_db)):
     a = _obter(db, atestado_id)
     alterados = dados.model_dump(exclude_unset=True)
+    if "numero_cat" in alterados:
+        alterados["numero_cat"] = (alterados["numero_cat"] or "").strip() or None
+    numero = alterados.get("numero_cat", a.numero_cat)
+    categoria = alterados.get("categoria_acervo", a.categoria_acervo)
+    if "numero_cat" in alterados and numero != a.numero_cat and "categoria_acervo" not in alterados:
+        categoria = "pendente"
+        alterados["categoria_acervo"] = categoria
+    if categoria is None:
+        raise HTTPException(422, "Selecione uma categoria do acervo.")
+    if categoria == "acervo_tecnico_com_cat" and (not numero or a.status != "pronto"):
+        raise HTTPException(422, "Confirme a CAT no PDF processado e informe seu número.")
+    if categoria == "acervo_tecnico_sem_cat" and numero:
+        raise HTTPException(422, "Remova o número da CAT ou escolha a categoria com CAT.")
+    mudou_categoria = categoria != a.categoria_acervo or numero != a.numero_cat
     for campo, valor in alterados.items():
         if campo == "uf" and valor:
             valor = valor.upper()
@@ -76,9 +98,12 @@ def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTas
     if a.status == "erro" and a.objeto:
         a.status = "pronto"
         a.erro = None
+    if mudou_categoria:
+        invalidar_analises(db)
     db.commit()
     if a.status == "pronto" and any(
-        c in alterados for c in ("objeto", "atividades", "palavras_chave", "tags", "titulo")
+        c in alterados
+        for c in ("objeto", "atividades", "palavras_chave", "tags", "titulo", "categoria_acervo", "numero_cat")
     ):
         background.add_task(agendar_reavaliacao_acervo)
     return a
@@ -87,6 +112,7 @@ def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTas
 @router.delete("/{atestado_id}", status_code=204)
 def excluir(atestado_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
     db.delete(_obter(db, atestado_id))
+    invalidar_analises(db)
     db.commit()
     background.add_task(agendar_reavaliacao_acervo)
     return Response(status_code=204)
@@ -109,7 +135,9 @@ def baixar(atestado_id: int, db: Session = Depends(get_db)):
 def reprocessar(atestado_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
     a = _obter(db, atestado_id)
     a.status = "processando"
+    a.categoria_acervo = "pendente"
     a.erro = None
+    invalidar_analises(db)
     db.commit()
     background.add_task(processar_atestado, a.id)
     background.add_task(agendar_reavaliacao_acervo)

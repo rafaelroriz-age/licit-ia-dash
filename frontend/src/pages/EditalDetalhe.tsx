@@ -159,8 +159,8 @@ export default function EditalDetalhe() {
               </div>
             </div>
             <div className="result-title">
-              <h3>{e.recomendacao}</h3>
-              <p>{faixaLabel(e.faixa)}</p>
+              <h3>{e.exige_cat == null || e.analise_parcial ? "Revisar documentação e exigência de CAT" : e.recomendacao}</h3>
+              <p>{e.exige_cat == null || e.analise_parcial ? "Resultado preliminar ou anterior à classificação CAT" : faixaLabel(e.faixa)}</p>
               {e.justificativa && <p style={{ marginTop: 8, color: "var(--text)" }}>{e.justificativa}</p>}
               {e.risco_principal && (
                 <div className="alert risk-block">
@@ -168,6 +168,9 @@ export default function EditalDetalhe() {
                   {e.risco_principal}
                 </div>
               )}
+              <div className="alert">
+                <b>Exigência de CAT:</b> {e.exige_cat === true ? "Obrigatória em pelo menos um requisito" : e.exige_cat === false ? "Não obrigatória nos requisitos identificados" : "Indeterminada — revise ou reanalise o edital"}
+              </div>
               {e.analise_parcial && (
                 <div className="alert">
                   Análise parcial:{" "}
@@ -228,6 +231,12 @@ export default function EditalDetalhe() {
                     <span className={`badge ${rq.resultado === "ATENDIDO" ? "green" : rq.resultado === "PARCIAL" ? "yellow" : "red"}`}>
                       {Math.round(rq.aderencia)}% · {rq.resultado === "ATENDIDO" ? "Atendido" : rq.resultado === "PARCIAL" ? "Parcial" : "Lacuna"}
                     </span>
+                  </div>
+                  <div className="small" style={{ margin: "6px 0" }}>
+                    <span className={`badge ${rq.exige_cat === true ? "blue" : rq.exige_cat === false ? "green" : "yellow"}`}>
+                      {rq.exige_cat === true ? "CAT obrigatória" : rq.exige_cat === false ? "CAT não obrigatória" : "CAT indeterminada"}
+                    </span>
+                    {rq.evidencia_cat && <div className="hint">Cláusula: {rq.evidencia_cat}</div>}
                   </div>
                   <div className={`bar ${rq.aderencia >= 70 ? "" : rq.aderencia >= 50 ? "warn" : "bad"}`}>
                     <i style={{ width: `${rq.aderencia}%` }} />

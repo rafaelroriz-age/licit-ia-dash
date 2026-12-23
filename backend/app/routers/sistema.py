@@ -98,6 +98,7 @@ def kpis(db: Session = Depends(get_db)):
 
     analisado = Edital.status_analise == "concluida"
     nao_descartado = Edital.status_usuario != "descartado"
+    validado = (Edital.exige_cat.is_not(None), Edital.analise_parcial.is_(False))
     ultima = db.scalars(select(SyncRun).order_by(SyncRun.id.desc())).first()
     return KpisOut(
         atestados=db.scalar(select(func.count()).select_from(Atestado).where(Atestado.status == "pronto")) or 0,
@@ -112,11 +113,13 @@ def kpis(db: Session = Depends(get_db)):
             analisado,
             nao_descartado,
             Edital.escopo_compativel.is_not(False),
+            Edital.exige_cat.is_not(None),
+            Edital.analise_parcial.is_(False),
             Edital.score >= perfil.score_minimo,
         ),
-        alta=contar(aberto, analisado, nao_descartado, Edital.faixa == "alta"),
-        ressalvas=contar(aberto, analisado, nao_descartado, Edital.faixa == "ressalvas"),
-        baixa=contar(aberto, analisado, nao_descartado, Edital.faixa == "baixa"),
+        alta=contar(aberto, analisado, nao_descartado, *validado, Edital.faixa == "alta"),
+        ressalvas=contar(aberto, analisado, nao_descartado, *validado, Edital.faixa == "ressalvas"),
+        baixa=contar(aberto, analisado, nao_descartado, *validado, Edital.faixa == "baixa"),
         recebendo_propostas=contar(
             aberto,
             analisado,
@@ -128,6 +131,8 @@ def kpis(db: Session = Depends(get_db)):
             nao_descartado,
             Edital.score >= perfil.score_minimo,
             Edital.escopo_compativel.is_not(False),
+            Edital.exige_cat.is_not(None),
+            Edital.analise_parcial.is_(False),
             Edital.data_encerramento_proposta > agora_,
             Edital.data_encerramento_proposta <= agora_ + timedelta(days=7),
         ),

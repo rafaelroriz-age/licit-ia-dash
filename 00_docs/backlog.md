@@ -132,3 +132,20 @@ derivadas do acervo, prévia das consultas salvas, progresso por etapa, respeito
 UF/exclusões, retomada da fila após reinício, reavaliação pendente no mesmo
 processo e indicação de falhas parciais. O perfil é heurístico; não representa
 habilitação técnica comprovada e não garante cobertura integral do PNCP.
+
+## Épico CAT — acervo e habilitação (23/12/2026)
+
+| ID | Prioridade | Estado | Critério de aceite |
+| --- | --- | --- | --- |
+| CAT-001 | P0 | Implementado | Categorias com/sem CAT e pendente, migração aditiva idempotente sem perder PDFs. |
+| CAT-002 | P0 | Implementado | Classificação explícita e filtro de lista; número CAT não basta sem confirmação. |
+| CAT-003 | P0 | Implementado | Extração de exigência e citação por requisito antes do matching, desconhecido em revisão. |
+| CAT-004 | P0 | Implementado | CAT obrigatória não recebe sem CAT; dispensa consulta sem CAT com fallback; validação de IDs. |
+| CAT-005 | P0 | Pendente | Confirmar categorias dos documentos existentes e reanalisar editais reais com amostra rotulada. |
+| CAT-006 | P1 | Pendente | Anexar CAT separada, ART e documentos correlatos; versionamento, vínculo e verificação no CREA. |
+| CAT-007 | P1 | Pendente | Revisão humana das exigências extraídas, página e cláusula, correção auditada e reprocessamento. |
+| CAT-008 | P1 | Pendente | Teste de qualidade OCR, casos mistos, alternativas e quantitativos; precisão/recall por categoria. |
+| CAT-009 | P1 | Pendente | Checkpoints persistentes, idempotência e bloqueio de alterações concorrentes no matching. |
+| CAT-010 | P2 | Pendente | Storage privado com versões, segurança por organização, se a operação exigir múltiplas empresas. |
+
+Documentação do desenho e migração: [acervo-tecnico-cat.md](./acervo-tecnico-cat.md).

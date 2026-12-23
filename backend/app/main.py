@@ -9,6 +9,7 @@ from sqlalchemy import select
 from . import db as dbmod
 from .config import get_settings
 from .db import Base, SessionLocal, agora
+from .migrations import migrar_acervo_cat
 from .models import Atestado, Edital, SyncRun
 from .routers import atestados, auth, editais, sistema
 from .services.sync import obter_perfil
@@ -35,6 +36,7 @@ def _limpar_tarefas_interrompidas() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=dbmod.engine)
+    migrar_acervo_cat(dbmod.engine)
     _limpar_tarefas_interrompidas()
     with SessionLocal() as s:
         obter_perfil(s)

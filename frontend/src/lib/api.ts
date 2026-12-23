@@ -88,10 +88,13 @@ export interface Atividade {
   unidade?: string | null;
 }
 
+export type CategoriaAcervo = "pendente" | "acervo_tecnico_com_cat" | "acervo_tecnico_sem_cat";
+
 export interface Atestado {
   id: number;
   arquivo_nome: string;
   numero_cat: string | null;
+  categoria_acervo: CategoriaAcervo;
   titulo: string | null;
   profissional: string | null;
   empresa_contratada: string | null;
@@ -136,6 +139,7 @@ export interface EditalResumo {
   status_analise: string;
   status_usuario: "novo" | "acompanhando" | "participar" | "descartado";
   analise_parcial: boolean;
+  exige_cat: boolean | null;
   escopo_compativel: boolean | null;
   motivo_escopo: string | null;
   erro: string | null;
@@ -156,6 +160,8 @@ export interface Requisito {
   categoria: string | null;
   obrigatorio: boolean;
   quantitativo_exigido: string | null;
+  exige_cat: boolean | null;
+  evidencia_cat: string | null;
   aderencia: number;
   resultado: "ATENDIDO" | "PARCIAL" | "LACUNA";
   evidencia: string | null;

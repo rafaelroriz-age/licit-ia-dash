@@ -259,7 +259,12 @@ def _executar(run_id: int) -> None:
                 e = db.get(Edital, edital_id)
                 if e and e.status_analise == "concluida":
                     run.analisados += 1
-                    if e.escopo_compativel is not False and (e.score or 0) >= perfil.score_minimo:
+                    if (
+                        e.escopo_compativel is not False
+                        and e.exige_cat is not None
+                        and not e.analise_parcial
+                        and (e.score or 0) >= perfil.score_minimo
+                    ):
                         run.aderentes += 1
                 else:
                     falhas_ia += 1

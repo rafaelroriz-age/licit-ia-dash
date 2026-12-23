@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -18,10 +19,17 @@ from .db import Base, agora
 
 class Atestado(Base):
     __tablename__ = "atestados"
+    __table_args__ = (
+        CheckConstraint(
+            "categoria_acervo IN ('pendente', 'acervo_tecnico_com_cat', 'acervo_tecnico_sem_cat')",
+            name="ck_atestado_categoria_acervo",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     arquivo_nome: Mapped[str] = mapped_column(String(300))
     numero_cat: Mapped[str | None] = mapped_column(String(120))
+    categoria_acervo: Mapped[str] = mapped_column(String(32), default="pendente", server_default="pendente", index=True)
     titulo: Mapped[str | None] = mapped_column(String(300))
     profissional: Mapped[str | None] = mapped_column(String(200))
     empresa_contratada: Mapped[str | None] = mapped_column(String(300))
@@ -95,6 +103,7 @@ class Edital(Base):
     recomendacao: Mapped[str | None] = mapped_column(String(60))
     justificativa: Mapped[str | None] = mapped_column(Text)
     risco_principal: Mapped[str | None] = mapped_column(Text)
+    exige_cat: Mapped[bool | None] = mapped_column(Boolean)
     escopo_compativel: Mapped[bool | None] = mapped_column(Boolean)
     motivo_escopo: Mapped[str | None] = mapped_column(Text)
     # pendente | aguardando | analisando | concluida | erro | descartado_prefiltro
@@ -124,6 +133,8 @@ class Requisito(Base):
     categoria: Mapped[str | None] = mapped_column(String(60))
     obrigatorio: Mapped[bool] = mapped_column(Boolean, default=True)
     quantitativo_exigido: Mapped[str | None] = mapped_column(Text)
+    exige_cat: Mapped[bool | None] = mapped_column(Boolean)
+    evidencia_cat: Mapped[str | None] = mapped_column(Text)
     aderencia: Mapped[float] = mapped_column(Float, default=0)
     # ATENDIDO | PARCIAL | LACUNA
     resultado: Mapped[str] = mapped_column(String(20), default="LACUNA")
