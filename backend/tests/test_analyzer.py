@@ -46,3 +46,27 @@ def test_aderencia_limitada_pela_matriz():
     assert _limite_aderencia_por_matriz(["PARCIAL"]) == 69
     assert _limite_aderencia_por_matriz(["NAO"]) == 45
     assert _limite_aderencia_por_matriz([]) == 45
+
+
+def test_parecer_indica_consorcio_quando_ha_lacuna_obrigatoria():
+    from app.models import Requisito
+    from app.services.analyzer import montar_parecer
+
+    reqs = [
+        Requisito(descricao="Pavimentação asfáltica", obrigatorio=True, resultado="LACUNA",
+                  quantitativo_exigido="5.000 m²", lacuna="Nenhum atestado comprova"),
+        Requisito(descricao="Drenagem", obrigatorio=False, resultado="ATENDIDO"),
+    ]
+    justificativa, risco = montar_parecer(None, reqs, escopo=True)
+    assert justificativa.startswith("1 de 2 requisito(s)")
+    assert "consórcio" in justificativa
+    assert risco == "Pavimentação asfáltica (exigido: 5.000 m²) — Nenhum atestado comprova."
+    assert montar_parecer(None, [], escopo=True) == (None, None)
+
+
+def test_cronograma_aceita_apenas_datas_iso():
+    from app.services.analyzer import DATA_CRONOGRAMA
+
+    assert DATA_CRONOGRAMA.match("2027-01-05T18:00")
+    assert DATA_CRONOGRAMA.match("2027-01-05")
+    assert not DATA_CRONOGRAMA.match("3 dias úteis antes da sessão")

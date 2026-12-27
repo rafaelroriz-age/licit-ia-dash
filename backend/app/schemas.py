@@ -91,6 +91,7 @@ class EditalResumoOut(ORM):
     data_publicacao: datetime | None
     data_abertura_proposta: datetime | None
     data_encerramento_proposta: datetime | None
+    cronograma: dict[str, Any] | None = None
     link_pncp: str | None
     pre_score: float | None
     score: float | None

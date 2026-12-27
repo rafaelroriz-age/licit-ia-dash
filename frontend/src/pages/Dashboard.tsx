@@ -57,6 +57,11 @@ export default function Dashboard() {
           <strong>{k?.baixa ?? "–"}</strong>
           <em>abaixo de 70%</em>
         </button>
+        <button className="kpi-btn" onClick={() => navigate("/editais?f=analisados")}>
+          <span>Recebendo propostas</span>
+          <strong>{k?.recebendo_propostas ?? "–"}</strong>
+          <em>período ainda aberto</em>
+        </button>
         <button className="kpi-btn" onClick={() => navigate("/prazos")}>
           <span>Encerram em 7 dias</span>
           <strong>{k?.encerrando_7_dias ?? "–"}</strong>

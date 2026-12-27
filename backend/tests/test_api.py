@@ -241,7 +241,13 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert len(ed["requisitos"]) == 2
     assert [m["atestado_id"] for m in ed["requisitos"][0]["matriz"]] == [aid]
     assert ed["cronograma"]["esclarecimento_ate"] == "2027-01-05T18:00"
+    assert aderentes[0]["cronograma"]["esclarecimento_ate"] == "2027-01-05T18:00"
     assert ed["analise_parcial"] is False and ed["exige_cat"] is False
+    # Justificativa e risco vêm da matriz validada, não de texto fixo.
+    assert ed["justificativa"].startswith("1 de 2 requisito(s)")
+    assert "CAT 1020260003249" in ed["justificativa"]
+    assert "conferir os quantitativos" in ed["justificativa"]
+    assert ed["risco_principal"] == "Instalações elétricas."
 
     descartados = client.get("/api/editais?filtro=descartados", headers=auth).json()
     assert len(descartados) == 0  # novos fora do perfil não são armazenados

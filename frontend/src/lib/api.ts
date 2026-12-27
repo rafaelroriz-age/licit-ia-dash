@@ -131,6 +131,7 @@ export interface EditalResumo {
   data_publicacao: string | null;
   data_abertura_proposta: string | null;
   data_encerramento_proposta: string | null;
+  cronograma?: Record<string, string | null> | null;
   link_pncp: string | null;
   pre_score: number | null;
   score: number | null;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, json, type EditalDetalhe as Edital } from "../lib/api";
 import { useAsync, useInterval } from "../lib/hooks";
-import { dataHora, faixaLabel, moeda, restante, STATUS_ANALISE } from "../lib/format";
+import { dataHora, faixaLabel, moeda, restante, situacaoProposta, STATUS_ANALISE } from "../lib/format";
 import { Empty, ErrorBox, Loading, Panel } from "../components/ui";
 import { useToast } from "../components/Toast";
 
@@ -54,6 +54,16 @@ export default function EditalDetalhe() {
   };
 
   const r = restante(e.data_encerramento_proposta);
+  const sit = situacaoProposta(e.data_abertura_proposta, e.data_encerramento_proposta);
+  const preliminar = e.exige_cat == null || e.analise_parcial;
+  const decisao =
+    e.escopo_compativel === false || e.faixa === "baixa"
+      ? { texto: "Recomendação: não avançar sem atestado complementar ou consórcio", cls: "risk-block" }
+      : preliminar
+        ? { texto: "Recomendação: conferir o edital completo antes de decidir", cls: "" }
+        : e.faixa === "alta"
+          ? { texto: "Recomendação: avançar para análise jurídica e quantitativa", cls: "ok-block" }
+          : { texto: "Recomendação: avançar resolvendo as ressalvas da matriz", cls: "" };
   const score = e.score ?? 0;
   const corFill = e.faixa === "alta" ? "" : e.faixa === "ressalvas" ? "yellow" : "red";
   const nomeAt = (aid: number) => {
@@ -161,6 +171,9 @@ export default function EditalDetalhe() {
             <div className="result-title">
               <h3>{e.exige_cat == null || e.analise_parcial ? "Revisar documentação e exigência de CAT" : e.recomendacao}</h3>
               <p>{e.exige_cat == null || e.analise_parcial ? "Resultado preliminar ou anterior à classificação CAT" : faixaLabel(e.faixa)}</p>
+              <div className={`alert decision-box ${decisao.cls}`}>
+                <b>{decisao.texto.toUpperCase()}</b>
+              </div>
               {e.justificativa && <p style={{ marginTop: 8, color: "var(--text)" }}>{e.justificativa}</p>}
               {e.risco_principal && (
                 <div className="alert risk-block">
@@ -325,12 +338,16 @@ export default function EditalDetalhe() {
       )}
 
       <Panel titulo="Prazo e período de apresentação da proposta" step="5">
-        <div className={`countdown priority-${r.prioridade === "high" ? "high" : r.prioridade === "mid" ? "mid" : "low"}`}>
+        <div className={`countdown priority-${r.prioridade === "high" || r.prioridade === "closed" ? "high" : r.prioridade === "mid" ? "mid" : "low"}`}>
           <div>
             <span className="small muted">Tempo restante para enviar a proposta</span>
             <strong>{r.texto}</strong>
+            <span className="small">{sit.mensagem}</span>
           </div>
-          <span className="small">Encerra em {dataHora(e.data_encerramento_proposta)}</span>
+          <div style={{ textAlign: "right" }}>
+            <span className={`badge ${sit.cor}`}>{sit.status}</span>
+            <div className="small" style={{ marginTop: 4 }}>Encerra em {dataHora(e.data_encerramento_proposta)}</div>
+          </div>
         </div>
         <div className="timeline">
           {marcos.map((m) => (

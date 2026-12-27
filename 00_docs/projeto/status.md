@@ -17,6 +17,7 @@
 
 - Premissas de volume do orçamento (usuários, editais/mês, análises de IA/mês) ainda não validadas com o time de negócio — responsável: gestor de projeto + stakeholder de licitações.
 - Escopo formal (`escopo.md`) e registro de riscos (`riscos.md`) ainda não produzidos.
+- Perfis de acesso (Administrador, Gestor Técnico, Analista, Jurídico) e isolamento multiempresa do Anexo I do contrato-proposta: adiados por decisão do responsável em 27/12/2026. Operação atual com dois usuários (1 admin e 1 do cliente), sem diferença de permissões, em empresa única (ver BUS-11).
 
 ## Próximos passos (pós-MVP)
 

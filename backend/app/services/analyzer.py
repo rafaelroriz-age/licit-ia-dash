@@ -406,7 +406,8 @@ def analisar_com_cat(entrada: dict, atestados: list[Atestado], parcial: bool = F
                 m.lacuna,
                 m.acao_recomendada,
             )
-    analise.justificativa = "Matching por requisito com filtro determinístico da categoria de acervo."
+    if not analise.requisitos:
+        analise.justificativa = "Nenhum requisito de qualificação técnica foi identificado nos trechos lidos do edital."
     if parcial or any(r.exige_cat is None for r in analise.requisitos):
         analise.risco_principal = "Leitura parcial ou requisito de CAT indeterminado; revisar documentação."
     return analise
@@ -419,6 +420,59 @@ def _limite_aderencia_por_matriz(niveis: list[str]) -> float:
     if "PARCIAL" in niveis:
         return 69.0
     return 45.0
+
+
+DATA_CRONOGRAMA = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$")
+
+
+def montar_parecer(db, requisitos: list[Requisito], escopo: bool) -> tuple[str | None, str | None]:
+    """Justificativa e risco principal derivados da matriz já validada, sem nova chamada à IA."""
+    if not requisitos:
+        return None, None
+    atendidos = sum(r.resultado == "ATENDIDO" for r in requisitos)
+    parciais = sum(r.resultado == "PARCIAL" for r in requisitos)
+    lacunas = sum(r.resultado == "LACUNA" for r in requisitos)
+    partes = [
+        f"{atendidos} de {len(requisitos)} requisito(s) de qualificação técnica atendido(s), "
+        f"{parciais} parcial(is) e {lacunas} com lacuna."
+    ]
+    comprovantes: list[str] = []
+    for r in requisitos:
+        for m in r.matriz:
+            if m.nivel != "ATENDE":
+                continue
+            a = db.get(Atestado, m.atestado_id)
+            nome = f"CAT {a.numero_cat}" if a and a.numero_cat else (a.titulo if a else None) or f"#{m.atestado_id}"
+            if nome not in comprovantes:
+                comprovantes.append(nome)
+    if comprovantes:
+        partes.append(f"Comprovação principal: {', '.join(comprovantes[:4])}.")
+    obrigatorios = [r for r in requisitos if r.obrigatorio]
+    sem_prova = [r for r in obrigatorios if r.resultado == "LACUNA"]
+    parcial = [r for r in obrigatorios if r.resultado == "PARCIAL"]
+    if not escopo:
+        partes.append("O objeto do edital está fora das atividades comprovadas no acervo.")
+    if sem_prova:
+        partes.append(
+            "Há exigência obrigatória sem comprovação: complementar a documentação, "
+            "obter novo atestado ou avaliar a formação de consórcio."
+        )
+    elif parcial:
+        partes.append(
+            "Há comprovação parcial: conferir os quantitativos mínimos e selecionar as páginas de evidência."
+        )
+    else:
+        partes.append("O acervo comprova as exigências obrigatórias identificadas.")
+    critico = (sem_prova or parcial or [None])[0]
+    risco = None
+    if critico is not None:
+        risco = critico.descricao
+        if critico.quantitativo_exigido:
+            risco += f" (exigido: {critico.quantitativo_exigido})"
+        if critico.lacuna:
+            risco += f" — {critico.lacuna}"
+        risco = risco.rstrip(".") + "."
+    return " ".join(partes), risco
 
 
 def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: dict[int, set[int]]) -> None:
@@ -477,15 +531,16 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: dict[int, set
     )
     e.escopo_compativel = escopo
     e.motivo_escopo = analise.motivo_escopo
-    e.justificativa = analise.justificativa
-    e.risco_principal = analise.risco_principal
+    justificativa, risco = montar_parecer(db, e.requisitos, escopo)
+    e.justificativa = justificativa or analise.justificativa
+    e.risco_principal = " ".join(p for p in (risco, analise.risco_principal) if p) or None
     if analise.derivado_do_objeto:
         e.analise_parcial = True
     crono = dict(e.cronograma or {})
     for k in ("esclarecimento_ate", "impugnacao_ate", "sessao_publica"):
         v = (analise.cronograma or {}).get(k)
-        if v and not crono.get(k):
-            crono[k] = v
+        if v and DATA_CRONOGRAMA.match(v.strip()) and not crono.get(k):
+            crono[k] = v.strip()
     e.cronograma = crono
     e.status_analise = "concluida"
     e.analisado_em = agora()
