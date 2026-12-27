@@ -36,7 +36,9 @@ def _aberto():
 
 @router.get("", response_model=list[EditalResumoOut])
 def listar(
-    filtro: str = Query("aderentes", pattern="^(aderentes|analisados|todos|acompanhando|descartados|encerrados)$"),
+    filtro: str = Query(
+        "aderentes", pattern="^(aderentes|outras_fontes|analisados|todos|acompanhando|descartados|encerrados)$"
+    ),
     q: str | None = None,
     uf: str | None = None,
     limite: int = Query(300, ge=1, le=1000),
@@ -52,6 +54,13 @@ def listar(
             Edital.exige_cat.is_not(None),
             Edital.analise_parcial.is_(False),
             Edital.status_usuario != "descartado",
+            _aberto(),
+        )
+    elif filtro == "outras_fontes":
+        stmt = stmt.where(
+            Edital.fonte.in_(("diario", "web")),
+            Edital.status_usuario != "descartado",
+            Edital.status_analise != "descartado_prefiltro",
             _aberto(),
         )
     elif filtro == "analisados":
@@ -82,7 +91,9 @@ def listar(
         )
     if uf:
         stmt = stmt.where(func.upper(Edital.uf) == uf.upper())
-    if filtro in ("aderentes", "analisados"):
+    if filtro == "outras_fontes":
+        stmt = stmt.order_by(Edital.pre_score.desc().nulls_last(), Edital.id.desc())
+    elif filtro in ("aderentes", "analisados"):
         stmt = stmt.order_by(Edital.score.desc().nulls_last(), Edital.data_encerramento_proposta.asc())
     else:
         stmt = stmt.order_by(Edital.data_encerramento_proposta.asc().nulls_last(), Edital.id.desc())
@@ -170,7 +181,7 @@ def analisar(edital_id: int, background: BackgroundTasks, db: Session = Depends(
     e.status_analise = "aguardando"
     e.erro = None
     db.commit()
-    background.add_task(analisar_edital, e.id, e.fonte == "pncp")
+    background.add_task(analisar_edital, e.id, e.fonte in ("pncp", "web"))
     return e
 
 

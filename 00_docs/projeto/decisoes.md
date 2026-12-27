@@ -151,3 +151,29 @@ Adotar a alternativa 2. IA escolhida pelo usuário: DeepSeek (`deepseek-flash`).
 - Supabase (AWS São Paulo): banco com atestados (incluindo o PDF), editais e análises.
 - Render (EUA): código e variáveis de ambiente/segredos.
 - PNCP: apenas termos de busca e UFs.
+
+## DEC-006 - Outras fontes de licitação além do PNCP
+
+### Contexto
+
+O cliente pediu dados de licitações de outros locais além do PNCP (27/12/2026). Pela Lei 14.133 os órgãos publicam no PNCP, mas municípios pequenos ainda publicam avisos só no diário oficial, e órgãos mantêm páginas próprias de licitações.
+
+### Alternativas avaliadas
+
+1. Raspar a busca de portais privados de disputa (Portal de Compras Públicas, BLL, Licitanet). Descartada: o `robots.txt` do Portal de Compras Públicas proíbe automatizar a busca e a API dele exige autenticação.
+2. API aberta do Querido Diário (Open Knowledge Brasil) para diários oficiais municipais + leitura de páginas públicas cadastradas pelo usuário, respeitando `robots.txt`.
+
+### Decisao
+
+Adotar a alternativa 2 (`backend/app/services/fontes_externas.py`). Itens novos passam pelo mesmo pré-filtro do acervo. Aviso de diário não gasta IA na busca: fica como oportunidade preliminar até o usuário anexar o PDF do edital. Página cuja linha aponta para PDF do edital tem o documento baixado e analisado por completo. Robô identificado por User-Agent próprio, uma requisição por página por busca, sem contornar bloqueio ou captcha.
+
+### Consequencias
+
+- Beneficio: cobre avisos fora do PNCP e páginas que o cliente já acompanha à mão.
+- Risco: aviso de diário não tem exigências de habilitação nem, às vezes, data de sessão; leitura de página é heurística e pode trazer ruído ou perder itens quando o site muda; em 27/12/2026 a API do Querido Diário recusou a conexão TLS a partir de dois ambientes de teste.
+- Mitigacao: falha em outra fonte deixa a busca "parcial", nunca derruba o PNCP; aviso sem data sai do painel após 30 dias sem decisão; resultados de outras fontes ficam separados no filtro "Outras fontes" e só entram em "Aderentes" após análise do edital completo.
+
+### Dados enviados a terceiros
+
+- Querido Diário: termos técnicos de busca (derivados do acervo) e códigos IBGE dos municípios das UFs do perfil. Nenhum documento ou dado da empresa.
+- Sites cadastrados: apenas requisições de leitura das páginas e PDFs públicos.

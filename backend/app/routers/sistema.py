@@ -68,6 +68,13 @@ def salvar_perfil(dados: PerfilIn, db: Session = Depends(get_db)):
     valores["ufs"] = sorted({u.strip().upper()[:2] for u in dados.ufs if u.strip()})
     for chave in ("palavras_chave_extra", "palavras_excluidas"):
         valores[chave] = [p.strip() for p in valores[chave] if p.strip()]
+    fontes, urls = [], set()
+    for f in valores["fontes_web"]:
+        url = f["url"].strip()
+        if url not in urls:
+            urls.add(url)
+            fontes.append({"nome": f["nome"].strip(), "url": url, "uf": (f.get("uf") or "").strip().upper() or None})
+    valores["fontes_web"] = fontes
     for campo, valor in valores.items():
         setattr(perfil, campo, valor)
     db.commit()

@@ -275,3 +275,5 @@
   .alert.decision-box{margin-top:10px;letter-spacing:.2px}
   .alert.decision-box.ok-block{background:var(--green-bg);color:var(--green);border-color:var(--green-line)}
   .alert.decision-box.risk-block{background:var(--red-bg);color:var(--red)}
+  .source-tag.diario{background:var(--yellow-bg);color:#8a5a00;border-style:solid}
+  .source-tag.web{background:var(--green-bg);color:var(--green);border-style:solid}

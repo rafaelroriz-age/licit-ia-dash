@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { EditalResumo } from "../lib/api";
-import { dataHora, restante } from "../lib/format";
+import { dataHora, FONTES, restante } from "../lib/format";
 
 export function Loading({ texto = "Carregando…" }: { texto?: string }) {
   return (
@@ -79,7 +79,8 @@ export function EditalItem({ e }: { e: EditalResumo }) {
           {(e.analise_parcial || e.exige_cat == null) && e.status_analise === "concluida" && <span className="badge yellow">Revisão documental</span>}
           {e.status_analise === "concluida" && e.escopo_compativel === false && <span className="badge red">Fora do escopo</span>}
           {e.status_analise === "erro" && <span className="badge red">Erro na análise</span>}
-          <span className={`source-tag ${e.fonte === "pncp" ? "pncp" : ""}`}>{e.fonte === "pncp" ? "PNCP" : "Manual"}</span>
+          {(e.fonte === "diario" || e.fonte === "web") && e.status_analise === "pendente" && <span className="badge yellow">Preliminar: falta o edital</span>}
+          <span className={`source-tag ${e.fonte}`}>{FONTES[e.fonte] || e.fonte}</span>
         </div>
       </div>
     </Link>

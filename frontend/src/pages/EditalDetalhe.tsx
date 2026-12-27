@@ -42,6 +42,19 @@ export default function EditalDetalhe() {
     }
   };
 
+  const enviarPdf = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    try {
+      await api(`/editais/${e.id}/arquivo`, { method: "POST", body: fd });
+      toast("PDF recebido. A IA está analisando o edital completo…");
+      reload(true);
+    } catch (err) {
+      toast((err as Error).message, true);
+    }
+  };
+
   const excluir = async () => {
     if (!confirm("Excluir esta licitação do painel?")) return;
     try {
@@ -103,7 +116,7 @@ export default function EditalDetalhe() {
           )}
           {e.link_sistema_origem && (
             <a className="btn ghost" href={e.link_sistema_origem} target="_blank" rel="noreferrer">
-              Sistema de disputa ↗
+              {e.fonte === "diario" ? "Abrir diário oficial ↗" : e.fonte === "web" ? "Abrir página de origem ↗" : "Sistema de disputa ↗"}
             </a>
           )}
           <button className="btn ghost" onClick={reanalisar} disabled={!!emAnalise}>
@@ -116,6 +129,20 @@ export default function EditalDetalhe() {
       </div>
 
       <Panel titulo="Objeto" step="1">
+        {(e.fonte === "diario" || e.fonte === "web") && (
+          <div className="alert" style={{ marginTop: 0, marginBottom: 12 }}>
+            <b>Encontrado em {e.fonte === "diario" ? "diário oficial municipal (Querido Diário)" : `página cadastrada${e.palavra_chave_origem ? `: ${e.palavra_chave_origem}` : ""}`}.</b>{" "}
+            {e.documento_analisado
+              ? `Edital analisado: ${e.documento_analisado}.`
+              : "O aviso não traz as exigências de habilitação. Baixe o edital no link de origem e anexe o PDF para a análise completa com a matriz de comprovação."}
+            <div style={{ marginTop: 8 }}>
+              <label className="btn ghost" style={{ cursor: "pointer" }}>
+                {e.documento_analisado ? "Substituir PDF do edital" : "Anexar PDF do edital"}
+                <input type="file" accept="application/pdf,.pdf" style={{ display: "none" }} disabled={!!emAnalise} onChange={(ev) => enviarPdf(ev.target.files?.[0])} />
+              </label>
+            </div>
+          </div>
+        )}
         <p style={{ margin: 0 }}>{e.objeto}</p>
         {e.informacao_complementar && e.informacao_complementar !== e.objeto && (
           <details className="explain">

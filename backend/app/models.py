@@ -72,7 +72,9 @@ class Edital(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     numero_controle_pncp: Mapped[str | None] = mapped_column(String(80), unique=True, index=True)
+    # pncp | manual | diario (Querido Diário) | web (página cadastrada)
     fonte: Mapped[str] = mapped_column(String(10), default="pncp")
+    chave_externa: Mapped[str | None] = mapped_column(String(120), unique=True, index=True)
     orgao_cnpj: Mapped[str | None] = mapped_column(String(20))
     ano: Mapped[int | None] = mapped_column(Integer)
     sequencial: Mapped[int | None] = mapped_column(Integer)
@@ -171,6 +173,9 @@ class PerfilBusca(Base):
     pre_score_minimo: Mapped[int] = mapped_column(Integer, default=45)
     max_palavras_busca: Mapped[int] = mapped_column(Integer, default=20)
     max_analises_por_sync: Mapped[int] = mapped_column(Integer, default=15)
+    usar_diarios: Mapped[bool] = mapped_column(Boolean, default=True)
+    # [{"nome": str, "url": str, "uf": str | None}]
+    fontes_web: Mapped[list] = mapped_column(JSON, default=list)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, onupdate=agora)
 
 

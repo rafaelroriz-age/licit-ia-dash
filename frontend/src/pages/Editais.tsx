@@ -8,6 +8,7 @@ import { useToast } from "../components/Toast";
 
 const FILTROS: { id: string; label: string; dica: string }[] = [
   { id: "aderentes", label: "Aderentes", dica: "Analisadas pela IA, com score acima do mínimo e propostas abertas — o que seus atestados atendem." },
+  { id: "outras_fontes", label: "Outras fontes", dica: "Avisos encontrados nos diários oficiais municipais e nas páginas cadastradas em Configurações. Anexe o PDF do edital para a análise completa." },
   { id: "analisados", label: "Analisadas", dica: "Todas as licitações abertas já analisadas pela IA, de qualquer score." },
   { id: "acompanhando", label: "Acompanhando", dica: "Marcadas por você como 'Acompanhando' ou 'Vou participar'." },
   { id: "todos", label: "Todas abertas", dica: "Tudo o que a busca trouxe do PNCP e ainda está aberto, inclusive o que ficou fora do perfil." },

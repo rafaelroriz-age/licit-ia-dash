@@ -61,6 +61,13 @@ export function situacaoProposta(
   return { status: "Recebendo propostas", cor: "green", mensagem: "Prazo operacional adequado" };
 }
 
+export const FONTES: Record<string, string> = {
+  pncp: "PNCP",
+  manual: "Manual",
+  diario: "Diário oficial",
+  web: "Página web",
+};
+
 export function faixaLabel(f: string | null): string {
   return f === "alta" ? "Alta aderência" : f === "ressalvas" ? "Com ressalvas" : f === "baixa" ? "Baixa aderência" : "Não analisado";
 }

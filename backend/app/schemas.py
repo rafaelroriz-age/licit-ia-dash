@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CategoriaAcervo = Literal["pendente", "acervo_tecnico_com_cat", "acervo_tecnico_sem_cat"]
 
@@ -188,6 +188,12 @@ class ImportarPncpIn(BaseModel):
 # ----------------------------------------------------------------- perfil / sync / kpis
 
 
+class FonteWeb(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+    url: str = Field(pattern=r"^https?://[^\s]+$", max_length=800)
+    uf: str | None = Field(default=None, max_length=2)
+
+
 class PerfilOut(ORM):
     ufs: list[str]
     palavras_chave_extra: list[str]
@@ -197,6 +203,18 @@ class PerfilOut(ORM):
     pre_score_minimo: int
     max_palavras_busca: int
     max_analises_por_sync: int
+    usar_diarios: bool = True
+    fontes_web: list[FonteWeb] = []
+
+    @field_validator("fontes_web", mode="before")
+    @classmethod
+    def _fontes(cls, v: Any) -> Any:
+        return v or []
+
+    @field_validator("usar_diarios", mode="before")
+    @classmethod
+    def _diarios(cls, v: Any) -> Any:
+        return True if v is None else v
 
 
 class PerfilIn(BaseModel):
@@ -208,6 +226,8 @@ class PerfilIn(BaseModel):
     pre_score_minimo: int = Field(default=45, ge=0, le=100)
     max_palavras_busca: int = Field(default=20, ge=1, le=40)
     max_analises_por_sync: int = Field(default=15, ge=0, le=60)
+    usar_diarios: bool = True
+    fontes_web: list[FonteWeb] = Field(default_factory=list, max_length=30)
 
 
 class SyncRunOut(ORM):

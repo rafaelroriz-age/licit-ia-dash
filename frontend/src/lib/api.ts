@@ -119,7 +119,7 @@ export interface Atestado {
 export interface EditalResumo {
   id: number;
   numero_controle_pncp: string | null;
-  fonte: "pncp" | "manual";
+  fonte: "pncp" | "manual" | "diario" | "web";
   orgao_nome: string | null;
   unidade_nome: string | null;
   uf: string | null;
@@ -192,6 +192,14 @@ export interface Perfil {
   pre_score_minimo: number;
   max_palavras_busca: number;
   max_analises_por_sync: number;
+  usar_diarios: boolean;
+  fontes_web: FonteWeb[];
+}
+
+export interface FonteWeb {
+  nome: string;
+  url: string;
+  uf: string | null;
 }
 
 export interface SyncRun {

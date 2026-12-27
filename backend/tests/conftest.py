@@ -51,3 +51,11 @@ def pdf_escaneado() -> bytes:
     buf = io.BytesIO()
     img.save(buf, "PDF")
     return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def _sem_rede_fontes_externas(monkeypatch):
+    """Nenhum teste chama a API real do Querido Diário nem sites de terceiros."""
+    from app.services import fontes_externas
+
+    monkeypatch.setattr(fontes_externas, "buscar_diarios", lambda *a, **kw: [])

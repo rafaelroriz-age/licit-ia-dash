@@ -53,8 +53,13 @@ def test_parecer_indica_consorcio_quando_ha_lacuna_obrigatoria():
     from app.services.analyzer import montar_parecer
 
     reqs = [
-        Requisito(descricao="Pavimentação asfáltica", obrigatorio=True, resultado="LACUNA",
-                  quantitativo_exigido="5.000 m²", lacuna="Nenhum atestado comprova"),
+        Requisito(
+            descricao="Pavimentação asfáltica",
+            obrigatorio=True,
+            resultado="LACUNA",
+            quantitativo_exigido="5.000 m²",
+            lacuna="Nenhum atestado comprova",
+        ),
         Requisito(descricao="Drenagem", obrigatorio=False, resultado="ATENDIDO"),
     ]
     justificativa, risco = montar_parecer(None, reqs, escopo=True)

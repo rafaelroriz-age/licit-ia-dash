@@ -31,7 +31,8 @@ GitHub Actions: CI · deploy · busca diária 07:00 · keep-alive
 2. **Busca:** perfil consolidado dos atestados (palavras-chave técnicas, atividades e objeto) é buscado no PNCP (`status=recebendo_proposta`, UFs do perfil).
 3. **Pré-filtro de escopo sem IA:** valida o objeto contra a taxonomia de serviços do acervo (edificações, instalações, estrutura, impermeabilização etc.), bloqueia credenciamentos, fornecimento de bens/materiais, locação, mão de obra terceirizada, eventos e similares, e aplica o limiar de aderência configurado (padrão 45%) antes de chamar a IA.
 4. **Análise IA:** baixa Edital/Termo de Referência/anexos do PNCP (PDF ou ZIP), recorta a qualificação técnica e cruza com cada atestado. A IA valida primeiro se o objeto está no escopo do acervo e só pontua requisitos com evidência real em matriz (ATENDE/PARCIAL/NAO). O score é calculado no backend: ≥ 90% alta, 70–89% com ressalvas, < 70% baixa; lacuna obrigatória limita a 69% e objeto fora do escopo limita a 30%.
-5. **Reavaliação automática:** ao incluir, editar, reler ou excluir um atestado, o sistema dispara nova busca e revalida as oportunidades abertas, atualizando o dashboard e indicando o reprocessamento na tela.
+5. **Outras fontes:** além do PNCP, a busca lê avisos de licitação nos diários oficiais municipais (API aberta do Querido Diário) e as páginas de licitação cadastradas em Configurações, respeitando o `robots.txt` de cada site. Esses itens passam pelo mesmo pré-filtro e aparecem em **Licitações → Outras fontes**; o aviso não traz exigências de habilitação, então a análise completa roda quando o PDF do edital é anexado (ou baixado da página cadastrada). Detalhes em [DEC-006](00_docs/projeto/decisoes.md).
+6. **Reavaliação automática:** ao incluir, editar, reler ou excluir um atestado, o sistema dispara nova busca e revalida as oportunidades abertas, atualizando o dashboard e indicando o reprocessamento na tela.
 
 ## Desenvolvimento local
 

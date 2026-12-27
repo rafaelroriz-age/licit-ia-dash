@@ -11,7 +11,7 @@ from sqlalchemy import select
 from ..config import get_settings
 from ..db import SessionLocal, agora
 from ..models import Atestado, Edital, MatrizItem, Requisito
-from . import pdf, pncp
+from . import fontes_externas, pdf, pncp
 from .atestados import extrair_texto_pdf
 from .llm import carregar_prompt, chat_json
 from .matcher import PreFiltro, normalizar_frase
@@ -241,6 +241,21 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
                         e.texto_edital = recortar_trechos(texto)
                         e.documento_analisado = doc
                     e.analise_parcial = parcial
+            elif (
+                e.fonte == "web"
+                and fontes_externas.eh_link_pdf(e.link_sistema_origem)
+                and (baixar_documentos or not e.texto_edital)
+            ):
+                try:
+                    dados, nome = fontes_externas.baixar_pdf(e.link_sistema_origem or "")
+                    texto, _, _ = extrair_texto_pdf(dados, get_settings().max_paginas_ocr_edital)
+                    if texto.strip():
+                        e.texto_edital = recortar_trechos(texto)
+                        e.documento_analisado = nome
+                        e.analise_parcial = False
+                except fontes_externas.FonteError as exc:
+                    log.warning("PDF da página de origem indisponível: %s", exc)
+                    e.analise_parcial = True
             db.commit()
 
             if e.fonte == "manual" and e.texto_edital:
@@ -458,9 +473,7 @@ def montar_parecer(db, requisitos: list[Requisito], escopo: bool) -> tuple[str |
             "obter novo atestado ou avaliar a formação de consórcio."
         )
     elif parcial:
-        partes.append(
-            "Há comprovação parcial: conferir os quantitativos mínimos e selecionar as páginas de evidência."
-        )
+        partes.append("Há comprovação parcial: conferir os quantitativos mínimos e selecionar as páginas de evidência.")
     else:
         partes.append("O acervo comprova as exigências obrigatórias identificadas.")
     critico = (sem_prova or parcial or [None])[0]
