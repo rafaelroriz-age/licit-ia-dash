@@ -65,6 +65,7 @@ def fake_chat_json(system, user, max_tokens=8000):
             "requisitos": [
                 {**r, "exige_cat": False, "evidencia_cat": TEXTO_EDITAL_CAT} for r in ANALISE_IA["requisitos"]
             ],
+            "outras_exigencias": [{"descricao": "Registro da empresa no CREA", "clausula": "9.3"}],
         }
     if "Avalie somente os requisitos" in system:
         return {
@@ -248,6 +249,10 @@ def test_fluxo_completo(client, auth, monkeypatch):
     assert "CAT 1020260003249" in ed["justificativa"]
     assert "conferir os quantitativos" in ed["justificativa"]
     assert ed["risco_principal"] == "Instalações elétricas."
+    # Parecer estruturado: pasta consultada por requisito e exigências que o acervo não comprova.
+    assert {r["pasta_consultada"] for r in ed["requisitos"]} <= {"sem_cat", "sem_cat_e_com_cat"}
+    assert ed["outras_exigencias"] == [{"descricao": "Registro da empresa no CREA", "clausula": "9.3"}]
+    assert ed["consorcio_permitido"] is None
 
     descartados = client.get("/api/editais?filtro=descartados", headers=auth).json()
     assert len(descartados) == 0  # novos fora do perfil não são armazenados

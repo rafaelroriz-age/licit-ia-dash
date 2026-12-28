@@ -26,6 +26,17 @@ PADROES_QUALIFICACAO = re.compile(
     r"quantitativo[s]?\s+m[íi]nimo|impugna[çc]|esclarecimento|sess[ãa]o\s+p[úu]blica",
     re.I,
 )
+# Termos que marcam a seção de habilitação técnica: janela larga e prioridade alta no recorte.
+TERMOS_FORTES = re.compile(
+    r"qualifica[çc][ãa]o\s+t[ée]cnica|capacidade\s+t[ée]cnic|atestado|acervo\s+t[ée]cnico|\bCAT\b|"
+    r"parcela[s]?\s+de\s+maior\s+relev|quantitativo[s]?\s+m[íi]nimo|experi[êe]ncia\s+(anterior|m[íi]nima|comprovada)",
+    re.I,
+)
+# Cronograma, responsável técnico e consórcio: janela curta e prioridade baixa.
+TERMOS_FRACOS = re.compile(
+    r"respons[áa]vel\s+t[ée]cnico|impugna[çc]|esclarecimento|sess[ãa]o\s+p[úu]blica|cons[óo]rcio",
+    re.I,
+)
 
 
 # ----------------------------------------------------------------------------- cálculo
@@ -77,30 +88,35 @@ def calcular_score(requisitos: list[dict[str, Any]]) -> float:
 
 
 def recortar_trechos(texto: str, limite: int = MAX_CHARS_TRECHOS) -> str:
-    """Mantém o início (objeto) + janelas ao redor de termos de qualificação técnica."""
+    """Mantém o início (objeto) + as janelas mais densas em termos de qualificação técnica.
+
+    As janelas são escolhidas por prioridade e devolvidas na ordem do documento, para que
+    menções de cronograma no início não consumam o espaço da seção de habilitação técnica.
+    """
     if len(texto) <= limite:
         return texto
-    janelas: list[tuple[int, int]] = [(0, 5000)]
-    for m in PADROES_QUALIFICACAO.finditer(texto):
-        janelas.append((max(0, m.start() - 1200), min(len(texto), m.end() + 3000)))
+    janelas: list[tuple[int, int, int]] = [(0, 5000, 1000)]
+    for m in TERMOS_FORTES.finditer(texto):
+        janelas.append((max(0, m.start() - 1200), min(len(texto), m.end() + 3000), 3))
+    for m in TERMOS_FRACOS.finditer(texto):
+        janelas.append((max(0, m.start() - 300), min(len(texto), m.end() + 700), 1))
     janelas.sort()
-    unidas: list[list[int]] = []
-    for ini, fim in janelas:
-        if unidas and ini <= unidas[-1][1]:
-            unidas[-1][1] = max(unidas[-1][1], fim)
+    grupos: list[list[int]] = []
+    for ini, fim, peso in janelas:
+        if grupos and ini <= grupos[-1][1]:
+            grupos[-1][1] = max(grupos[-1][1], fim)
+            grupos[-1][2] += peso
         else:
-            unidas.append([ini, fim])
-    partes, total = [], 0
-    for ini, fim in unidas:
-        trecho = texto[ini:fim]
-        if total + len(trecho) > limite:
-            trecho = trecho[: max(0, limite - total)]
-        if trecho:
-            partes.append(trecho)
-            total += len(trecho)
+            grupos.append([ini, fim, peso])
+    escolhidos: list[tuple[int, int]] = []
+    total = 0
+    for ini, fim, _ in sorted(grupos, key=lambda g: (-g[2], g[0])):
         if total >= limite:
             break
-    return "\n[...]\n".join(partes)
+        fim = min(fim, ini + limite - total)
+        escolhidos.append((ini, fim))
+        total += fim - ini
+    return "\n[...]\n".join(texto[ini:fim] for ini, fim in sorted(escolhidos))
 
 
 def texto_de_documento(dados: bytes, nome: str) -> list[tuple[str, bytes]]:
@@ -174,6 +190,7 @@ class RequisitoIA(BaseModel):
     evidencia: str | None = None
     lacuna: str | None = None
     acao_recomendada: str | None = None
+    pasta_consultada: str | None = None
     atestados: list[AtestadoNivelIA] = Field(default_factory=list)
 
     @field_validator("quantitativo_exigido", "evidencia", "lacuna", "acao_recomendada", mode="before")
@@ -182,19 +199,42 @@ class RequisitoIA(BaseModel):
         return None if v is None else str(v)
 
 
+class ExigenciaDocumentalIA(BaseModel):
+    """Exigência de habilitação técnica que o acervo de atestados não comprova (registro, vínculo, equipe)."""
+
+    descricao: str
+    clausula: str | None = None
+
+    @field_validator("descricao", "clausula", mode="before")
+    @classmethod
+    def _str(cls, v: Any) -> Any:
+        return None if v is None else str(v)[:600]
+
+
 class AnaliseIA(BaseModel):
     escopo_compativel: bool = True
     motivo_escopo: str | None = None
     derivado_do_objeto: bool = False
     requisitos: list[RequisitoIA] = Field(default_factory=list)
+    outras_exigencias: list[ExigenciaDocumentalIA] = Field(default_factory=list)
+    consorcio_permitido: StrictBool | None = None
+    evidencia_consorcio: str | None = None
     justificativa: str | None = None
     risco_principal: str | None = None
     cronograma: dict[str, str | None] = Field(default_factory=dict)
 
-    @field_validator("motivo_escopo", mode="before")
+    @field_validator("motivo_escopo", "evidencia_consorcio", mode="before")
     @classmethod
     def _motivo(cls, v: Any) -> Any:
         return None if v is None else str(v)
+
+    @field_validator("outras_exigencias", mode="before")
+    @classmethod
+    def _outras(cls, v: Any) -> Any:
+        if not isinstance(v, list):
+            return []
+        itens = [{"descricao": i} if isinstance(i, str) else i for i in v]
+        return [i for i in itens if isinstance(i, dict) and str(i.get("descricao") or "").strip()][:15]
 
 
 def resumo_atestados(atestados: list[Atestado]) -> list[dict[str, Any]]:
@@ -313,20 +353,53 @@ class MatchingIA(BaseModel):
     resultados: list[ResultadoMatching] = Field(default_factory=list)
 
 
-def classificar_evidencia(r: RequisitoIA, texto: str) -> bool | None:
-    """A classificação deve ter citação encontrada no edital, não apenas inferência da IA."""
+PADRAO_CAT = re.compile(
+    r"\bcat\b|\bcats\b|certidao de acervo tecnico|"
+    # Atestado registrado/averbado no conselho equivale a CAT com registro de atestado.
+    r"atestados?\b(?:\W+\w+){0,12}?\W+(?:registrad|averbad)\w*\W+(?:\w+\W+){0,3}?(?:crea|cau|conselho)"
+)
+DISPENSA_CAT = re.compile(r"\bsem cat\b|dispens|nao (?:se )?exig|nao (?:sera )?obrig")
+MENCIONA_ART = re.compile(r"\barts?\b(?! \d)|anotac\w* de responsabilidade tecnica")
+
+
+def _natureza(categoria: str | None) -> str | None:
+    c = normalizar_frase(categoria or "")
+    return "operacional" if "operacional" in c else "profissional" if "profissional" in c else None
+
+
+def classificar_evidencia(r: RequisitoIA, texto: str, cat_explicada: set[str] | None = None) -> bool | None:
+    """A classificação deve ter citação encontrada no edital, não apenas inferência da IA.
+
+    ``cat_explicada`` traz as naturezas (operacional/profissional) cujos requisitos já têm a
+    cláusula de CAT validada. Assim, um requisito técnico-operacional que exige atestado com ART
+    não fica indeterminado só porque a CAT do técnico-profissional aparece em outra cláusula.
+    """
     evidencia = normalizar_frase(r.evidencia_cat or "")
     if not evidencia or not texto or f" {evidencia} " not in f" {normalizar_frase(texto)} ":
         return None
-    padrao_cat = r"\bcat\b|certidao de acervo tecnico"
-    menciona_cat = bool(re.search(padrao_cat, evidencia))
-    dispensa_explicita = bool(re.search(r"\bsem cat\b|dispens|nao (?:se )?exig|nao (?:sera )?obrig", evidencia))
+    menciona_cat = bool(PADRAO_CAT.search(evidencia))
+    dispensa_explicita = bool(DISPENSA_CAT.search(evidencia))
     if r.exige_cat is True and (not menciona_cat or dispensa_explicita):
         return None
-    if r.exige_cat is False and re.search(padrao_cat, normalizar_frase(texto)) and not dispensa_explicita:
-        # Quando o edital cita CAT em alguma cláusula, ausência na citação isolada não prova dispensa.
+    if r.exige_cat is False and menciona_cat and not dispensa_explicita:
         return None
+    if r.exige_cat is False and PADRAO_CAT.search(normalizar_frase(texto)) and not dispensa_explicita:
+        # Quando o edital cita CAT em alguma cláusula, ausência na citação isolada não prova dispensa,
+        # salvo se a CAT citada já pertence a requisito de outra natureza (operacional × profissional).
+        natureza = _natureza(r.categoria)
+        if natureza is None or not (cat_explicada or set()) - {natureza}:
+            return None
     return r.exige_cat
+
+
+def classificar_requisitos(requisitos: list[RequisitoIA], texto: str) -> list[bool | None]:
+    """Valida primeiro as exigências de CAT e depois as dispensas, que dependem delas."""
+    exige = [classificar_evidencia(r, texto) if r.exige_cat is True else None for r in requisitos]
+    explicada = {n for r, c in zip(requisitos, exige, strict=True) if c is True and (n := _natureza(r.categoria))}
+    return [
+        c if r.exige_cat is True else classificar_evidencia(r, texto, explicada)
+        for r, c in zip(requisitos, exige, strict=True)
+    ]
 
 
 def _matching_grupo(
@@ -385,13 +458,20 @@ def analisar_com_cat(entrada: dict, atestados: list[Atestado], parcial: bool = F
     analise.escopo_compativel = not bool(resultado_escopo["bloqueio"])
     analise.motivo_escopo = resultado_escopo["bloqueio"]
     analise.risco_principal = None
-    for r in analise.requisitos:
-        r.exige_cat = None if analise.derivado_do_objeto else classificar_evidencia(r, texto)
+    classes = [None] * len(analise.requisitos)
+    if not analise.derivado_do_objeto:
+        classes = classificar_requisitos(analise.requisitos, texto)
+    for r, c in zip(analise.requisitos, classes, strict=True):
+        r.exige_cat = c
         if r.exige_cat is None:
             r.evidencia_cat = None
         r.aderencia, r.atestados, r.evidencia = 0, [], None
         r.lacuna = None
         r.acao_recomendada = None
+        r.pasta_consultada = None
+    analise.consorcio_permitido = validar_consorcio(analise, texto)
+    if analise.consorcio_permitido is None:
+        analise.evidencia_consorcio = None
 
     com = [a for a in atestados if elegivel_cat(a, True)]
     sem = [a for a in atestados if elegivel_cat(a, False) and a.categoria_acervo == SEM_CAT]
@@ -406,7 +486,12 @@ def analisar_com_cat(entrada: dict, atestados: list[Atestado], parcial: bool = F
     for i, r in fallback.items():
         if i not in resultados or r.aderencia > resultados[i].aderencia:
             resultados[i] = r
+    com_fallback = {i for i, _ in faltantes if com}
     for i, r in enumerate(analise.requisitos):
+        if r.exige_cat is True:
+            r.pasta_consultada = "com_cat"
+        elif r.exige_cat is False:
+            r.pasta_consultada = "sem_cat_e_com_cat" if i in com_fallback else "sem_cat"
         if r.exige_cat is None:
             r.lacuna = "Exigência de CAT indeterminada: revisar o edital."
             r.acao_recomendada = "Conferir a cláusula original de qualificação técnica."
@@ -421,11 +506,25 @@ def analisar_com_cat(entrada: dict, atestados: list[Atestado], parcial: bool = F
                 m.lacuna,
                 m.acao_recomendada,
             )
+        if r.exige_cat is False and MENCIONA_ART.search(normalizar_frase(r.evidencia_cat or "")):
+            aviso = "Anexar a ART do profissional vinculada a cada atestado."
+            r.acao_recomendada = f"{r.acao_recomendada.rstrip('.')}. {aviso}" if r.acao_recomendada else aviso
     if not analise.requisitos:
         analise.justificativa = "Nenhum requisito de qualificação técnica foi identificado nos trechos lidos do edital."
     if parcial or any(r.exige_cat is None for r in analise.requisitos):
         analise.risco_principal = "Leitura parcial ou requisito de CAT indeterminado; revisar documentação."
     return analise
+
+
+def validar_consorcio(analise: AnaliseIA, texto: str) -> bool | None:
+    """Só aceita a regra de consórcio com citação literal do edital que fale em consórcio."""
+    citacao = normalizar_frase(analise.evidencia_consorcio or "")
+    if analise.consorcio_permitido is None or "consorci" not in citacao:
+        return None
+    if f" {citacao} " not in f" {normalizar_frase(texto)} ":
+        return None
+    veda = bool(re.search(r"\bnao\b.{0,40}\b(?:permitid|admitid|aceit)|\bvedad|\bproibid", citacao))
+    return None if veda == analise.consorcio_permitido else analise.consorcio_permitido
 
 
 def _limite_aderencia_por_matriz(niveis: list[str]) -> float:
@@ -440,7 +539,9 @@ def _limite_aderencia_por_matriz(niveis: list[str]) -> float:
 DATA_CRONOGRAMA = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$")
 
 
-def montar_parecer(db, requisitos: list[Requisito], escopo: bool) -> tuple[str | None, str | None]:
+def montar_parecer(
+    db, requisitos: list[Requisito], escopo: bool, consorcio_permitido: bool | None = None
+) -> tuple[str | None, str | None]:
     """Justificativa e risco principal derivados da matriz já validada, sem nova chamada à IA."""
     if not requisitos:
         return None, None
@@ -468,10 +569,12 @@ def montar_parecer(db, requisitos: list[Requisito], escopo: bool) -> tuple[str |
     if not escopo:
         partes.append("O objeto do edital está fora das atividades comprovadas no acervo.")
     if sem_prova:
-        partes.append(
-            "Há exigência obrigatória sem comprovação: complementar a documentação, "
-            "obter novo atestado ou avaliar a formação de consórcio."
+        saida = (
+            "obter novo atestado (o edital veda consórcio)"
+            if consorcio_permitido is False
+            else "obter novo atestado ou avaliar a formação de consórcio"
         )
+        partes.append(f"Há exigência obrigatória sem comprovação: complementar a documentação, {saida}.")
     elif parcial:
         partes.append("Há comprovação parcial: conferir os quantitativos mínimos e selecionar as páginas de evidência.")
     else:
@@ -507,6 +610,7 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: dict[int, set
             evidencia=r.evidencia,
             lacuna=r.lacuna,
             acao_recomendada=r.acao_recomendada,
+            pasta_consultada=r.pasta_consultada,
         )
         vistos: set[int] = set()
         niveis: list[str] = []
@@ -544,7 +648,10 @@ def salvar_analise(db, e: Edital, analise: AnaliseIA, ids_validos: dict[int, set
     )
     e.escopo_compativel = escopo
     e.motivo_escopo = analise.motivo_escopo
-    justificativa, risco = montar_parecer(db, e.requisitos, escopo)
+    e.consorcio_permitido = analise.consorcio_permitido
+    e.evidencia_consorcio = analise.evidencia_consorcio
+    e.outras_exigencias = [x.model_dump() for x in analise.outras_exigencias]
+    justificativa, risco = montar_parecer(db, e.requisitos, escopo, analise.consorcio_permitido)
     e.justificativa = justificativa or analise.justificativa
     e.risco_principal = " ".join(p for p in (risco, analise.risco_principal) if p) or None
     if analise.derivado_do_objeto:

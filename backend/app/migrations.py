@@ -13,9 +13,15 @@ def migrar_acervo_cat(engine: Engine) -> None:
                 "(categoria_acervo IN ('pendente', 'acervo_tecnico_com_cat', 'acervo_tecnico_sem_cat'))"
             )
         },
-        "editais": {"exige_cat": "BOOLEAN", "chave_externa": "VARCHAR(120)"},
+        "editais": {
+            "exige_cat": "BOOLEAN",
+            "chave_externa": "VARCHAR(120)",
+            "consorcio_permitido": "BOOLEAN",
+            "evidencia_consorcio": "TEXT",
+            "outras_exigencias": "JSON",
+        },
         "perfil_busca": {"usar_diarios": "BOOLEAN NOT NULL DEFAULT TRUE", "fontes_web": "JSON"},
-        "requisitos": {"exige_cat": "BOOLEAN", "evidencia_cat": "TEXT"},
+        "requisitos": {"exige_cat": "BOOLEAN", "evidencia_cat": "TEXT", "pasta_consultada": "VARCHAR(30)"},
     }
     with engine.begin() as conn:
         # Serializa esta migração entre instâncias PostgreSQL.

@@ -128,6 +128,7 @@ class RequisitoOut(ORM):
     evidencia: str | None
     lacuna: str | None
     acao_recomendada: str | None
+    pasta_consultada: str | None = None
     matriz: list[MatrizItemOut] = []
 
 
@@ -145,9 +146,17 @@ class EditalDetalheOut(EditalResumoOut):
     justificativa: str | None
     risco_principal: str | None
     documento_analisado: str | None
+    consorcio_permitido: bool | None = None
+    evidencia_consorcio: str | None = None
+    outras_exigencias: list[dict[str, Any]] = []
     notas: str | None
     requisitos: list[RequisitoOut] = []
     atestados: list[AtestadoRefOut] = []
+
+    @field_validator("outras_exigencias", mode="before")
+    @classmethod
+    def _outras(cls, v: Any) -> Any:
+        return v or []
 
 
 class EditalCreate(BaseModel):

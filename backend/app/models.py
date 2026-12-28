@@ -108,6 +108,10 @@ class Edital(Base):
     exige_cat: Mapped[bool | None] = mapped_column(Boolean)
     escopo_compativel: Mapped[bool | None] = mapped_column(Boolean)
     motivo_escopo: Mapped[str | None] = mapped_column(Text)
+    consorcio_permitido: Mapped[bool | None] = mapped_column(Boolean)
+    evidencia_consorcio: Mapped[str | None] = mapped_column(Text)
+    # Registro no conselho, vínculo, equipe mínima: exigências que o acervo não comprova.
+    outras_exigencias: Mapped[list] = mapped_column(JSON, default=list)
     # pendente | aguardando | analisando | concluida | erro | descartado_prefiltro
     status_analise: Mapped[str] = mapped_column(String(30), default="pendente", index=True)
     # novo | acompanhando | participar | descartado
@@ -143,6 +147,8 @@ class Requisito(Base):
     evidencia: Mapped[str | None] = mapped_column(Text)
     lacuna: Mapped[str | None] = mapped_column(Text)
     acao_recomendada: Mapped[str | None] = mapped_column(Text)
+    # com_cat | sem_cat | sem_cat_e_com_cat (fallback) | None quando a exigência de CAT é indeterminada
+    pasta_consultada: Mapped[str | None] = mapped_column(String(30))
 
     edital: Mapped[Edital] = relationship(back_populates="requisitos")
     matriz: Mapped[list["MatrizItem"]] = relationship(back_populates="requisito", cascade="all, delete-orphan")

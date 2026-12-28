@@ -177,3 +177,24 @@ Adotar a alternativa 2 (`backend/app/services/fontes_externas.py`). Itens novos 
 
 - Querido Diário: termos técnicos de busca (derivados do acervo) e códigos IBGE dos municípios das UFs do perfil. Nenhum documento ou dado da empresa.
 - Sites cadastrados: apenas requisições de leitura das páginas e PDFs públicos.
+
+## DEC-007 - Comparar as exigências do edital/TR por natureza da capacidade técnica
+
+Data: 27/12/2026
+
+### Contexto
+
+O cliente pediu (23/12) que o sistema abra o edital ou TR e compare com a capacidade técnico-operacional exigida, não apenas com o objeto. No TR de diagnóstico de manifestações patológicas da AGEHAB (130 mil caracteres), dois problemas apareceram: o recorte de 45 mil caracteres perdia o item 13.2.2 (CAT do técnico-profissional), consumido por menções a esclarecimento e sessão pública no início; e o requisito técnico-operacional (atestado acompanhado de ART, item 13.2.1.3) ficava com "CAT indeterminada", porque o TR cita CAT em outra cláusula, o que tornava a análise parcial.
+
+### Decisao
+
+- Recorte por prioridade: janelas em torno de termos de habilitação técnica têm peso alto; cronograma, responsável técnico e consórcio, janela curta e peso baixo. As janelas escolhidas voltam na ordem do documento.
+- Dispensa de CAT validada por natureza: um requisito técnico-operacional sem CAT na citação é aceito quando a CAT do texto já pertence a um requisito técnico-profissional validado (e vice-versa). Na mesma natureza continua indeterminado.
+- Atestado "registrado" ou "averbado" no CREA/CAU conta como exigência de CAT; atestado "acompanhado de ART" não conta, e gera a ação "anexar a ART de cada atestado".
+- Parecer estruturado na tela do edital: (1) exigência de CAT com a cláusula, (2) pasta consultada por requisito, (3) documentos do acervo para anexar, (4) pendências e riscos, incluindo exigências que atestado não comprova (registro no conselho, vínculo, equipe mínima) e a regra de consórcio com citação literal.
+
+### Consequencias
+
+- Beneficio: TR com capacidade operacional por atestado e profissional por CAT deixa de cair em "análise parcial" e entra em "Aderentes" quando o acervo comprova.
+- Risco: a classificação ainda depende de a IA separar os requisitos por natureza; se rotular os dois como técnico-profissional, a dispensa fica indeterminada (resultado conservador).
+- Mitigacao: toda classificação exige citação literal encontrada no texto; consórcio só é considerado com citação que fale em consórcio e coerente com o valor.

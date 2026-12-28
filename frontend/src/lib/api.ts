@@ -168,7 +168,14 @@ export interface Requisito {
   evidencia: string | null;
   lacuna: string | null;
   acao_recomendada: string | null;
+  /** com_cat | sem_cat | sem_cat_e_com_cat (fallback) */
+  pasta_consultada?: string | null;
   matriz: MatrizItem[];
+}
+
+export interface ExigenciaDocumental {
+  descricao: string;
+  clausula: string | null;
 }
 
 export interface EditalDetalhe extends EditalResumo {
@@ -178,6 +185,9 @@ export interface EditalDetalhe extends EditalResumo {
   justificativa: string | null;
   risco_principal: string | null;
   documento_analisado: string | null;
+  consorcio_permitido?: boolean | null;
+  evidencia_consorcio?: string | null;
+  outras_exigencias?: ExigenciaDocumental[];
   notas: string | null;
   requisitos: Requisito[];
   atestados: { id: number; numero_cat: string | null; titulo: string | null; arquivo_nome: string }[];

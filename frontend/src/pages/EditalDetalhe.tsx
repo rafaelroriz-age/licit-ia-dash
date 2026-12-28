@@ -6,6 +6,17 @@ import { dataHora, faixaLabel, moeda, restante, situacaoProposta, STATUS_ANALISE
 import { Empty, ErrorBox, Loading, Panel } from "../components/ui";
 import { useToast } from "../components/Toast";
 
+const PASTAS: Record<string, string> = {
+  com_cat: "Acervo Técnico com CAT",
+  sem_cat: "Acervo Técnico sem CAT",
+  sem_cat_e_com_cat: "Acervo Técnico sem CAT, completado pelo Acervo com CAT",
+};
+
+function categoriaLabel(c: string | null) {
+  const n = (c || "").toLowerCase();
+  return n.includes("operacional") ? "Técnico-operacional" : n.includes("profissional") ? "Técnico-profissional" : "Requisito";
+}
+
 export default function EditalDetalhe() {
   const { id } = useParams();
   const toast = useToast();
@@ -71,7 +82,13 @@ export default function EditalDetalhe() {
   const preliminar = e.exige_cat == null || e.analise_parcial;
   const decisao =
     e.escopo_compativel === false || e.faixa === "baixa"
-      ? { texto: "Recomendação: não avançar sem atestado complementar ou consórcio", cls: "risk-block" }
+      ? {
+          texto:
+            e.consorcio_permitido === false
+              ? "Recomendação: não avançar sem atestado complementar (o edital veda consórcio)"
+              : "Recomendação: não avançar sem atestado complementar ou consórcio",
+          cls: "risk-block",
+        }
       : preliminar
         ? { texto: "Recomendação: conferir o edital completo antes de decidir", cls: "" }
         : e.faixa === "alta"
@@ -85,6 +102,15 @@ export default function EditalDetalhe() {
   };
   const colunas = e.atestados.filter((a) => e.requisitos.some((rq) => rq.matriz.some((m) => m.atestado_id === a.id && m.nivel !== "NAO")));
   const colunasMatriz = colunas.length ? colunas : e.atestados.slice(0, 6);
+  // Documentos a anexar na habilitação: atestados que atendem (ou atendem em parte) cada exigência.
+  const anexos = colunas.map((a) => {
+    const usos = e.requisitos.flatMap((rq) =>
+      rq.matriz.filter((m) => m.atestado_id === a.id && m.nivel !== "NAO").map((m) => ({ rq, nivel: m.nivel })),
+    );
+    return { a, usos, atende: usos.some((u) => u.nivel === "ATENDE") };
+  });
+  const pendencias = e.requisitos.filter((rq) => rq.resultado !== "ATENDIDO" || rq.exige_cat == null || rq.acao_recomendada);
+  const outras = e.outras_exigencias || [];
 
   const marcos: { k: string; label: string; v: string | null | undefined }[] = [
     { k: "pub", label: "Publicação", v: e.data_publicacao },
@@ -247,10 +273,93 @@ export default function EditalDetalhe() {
         </div>
       </Panel>
 
+      {e.status_analise === "concluida" && e.requisitos.length > 0 && (
+        <Panel
+          titulo="Parecer de habilitação técnica"
+          step="3"
+          sub={`Exigências lidas no ${e.documento_analisado ? `documento: ${e.documento_analisado}` : "texto do edital"} × pastas do acervo técnico`}
+        >
+          <div className="parecer">
+            <section>
+              <h4>1. Exigência de CAT</h4>
+              <ul>
+                {e.requisitos.map((rq) => (
+                  <li key={rq.id}>
+                    <b>{categoriaLabel(rq.categoria)}</b>{" "}
+                    <span className={`badge ${rq.exige_cat === true ? "blue" : rq.exige_cat === false ? "green" : "yellow"}`}>
+                      {rq.exige_cat === true ? "Exige CAT" : rq.exige_cat === false ? "Não exige CAT" : "Indeterminada"}
+                    </span>{" "}
+                    {rq.descricao}
+                    <div className="hint">{rq.evidencia_cat ? `Cláusula: “${rq.evidencia_cat}”` : "Cláusula não localizada no texto lido: conferir o edital."}</div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section>
+              <h4>2. Pasta consultada</h4>
+              <ul>
+                {e.requisitos.map((rq) => (
+                  <li key={rq.id}>
+                    <b>{categoriaLabel(rq.categoria)}:</b> {PASTAS[rq.pasta_consultada || ""] || "nenhuma (exigência de CAT indeterminada)"}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section>
+              <h4>3. Documentos compatíveis para anexar</h4>
+              {anexos.length === 0 ? (
+                <p className="muted small">Nenhum documento do acervo comprova as exigências identificadas.</p>
+              ) : (
+                <ul>
+                  {anexos.map(({ a, usos, atende }) => (
+                    <li key={a.id}>
+                      <b>{a.arquivo_nome}</b> {a.numero_cat ? `· CAT ${a.numero_cat}` : "· sem CAT"}{" "}
+                      <span className={`badge ${atende ? "green" : "yellow"}`}>{atende ? "ATENDE" : "PARCIAL"}</span>
+                      <div className="hint">Para: {usos.map((u) => u.rq.descricao).join("; ")}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section>
+              <h4>4. Pendências ou riscos</h4>
+              <ul>
+                {pendencias.map((rq) => (
+                  <li key={rq.id}>
+                    <b>{rq.descricao}</b>
+                    {rq.quantitativo_exigido && ` (exigido: ${rq.quantitativo_exigido})`}
+                    {rq.resultado !== "ATENDIDO" && ` — ${rq.resultado === "PARCIAL" ? "comprovação parcial" : "sem comprovação"}`}
+                    {(rq.lacuna || rq.acao_recomendada) && <div className="hint">{[rq.lacuna, rq.acao_recomendada].filter(Boolean).join(" ")}</div>}
+                  </li>
+                ))}
+                {outras.map((o, i) => (
+                  <li key={`o${i}`}>
+                    <b>Providenciar:</b> {o.descricao}
+                    {o.clausula && <span className="muted"> (item {o.clausula})</span>}
+                    <div className="hint">Não é comprovado pelo acervo de atestados.</div>
+                  </li>
+                ))}
+                {e.consorcio_permitido != null && (
+                  <li>
+                    <b>Consórcio {e.consorcio_permitido ? "admitido" : "vedado"}.</b>
+                    {e.evidencia_consorcio && <div className="hint">Cláusula: “{e.evidencia_consorcio}”</div>}
+                  </li>
+                )}
+                {e.analise_parcial && <li>Leitura parcial do edital: confira o texto oficial antes de decidir.</li>}
+                {pendencias.length === 0 && outras.length === 0 && e.consorcio_permitido == null && !e.analise_parcial && (
+                  <li className="muted">Nenhuma pendência identificada nos trechos lidos.</li>
+                )}
+              </ul>
+            </section>
+          </div>
+          <div className="footnote">Documentos da pasta sem CAT nunca são indicados para exigência que pede CAT ou atestado registrado no CREA.</div>
+        </Panel>
+      )}
+
       {e.status_analise === "concluida" && (
         <Panel
           titulo="Exigências de habilitação × seus atestados"
-          step="3"
+          step="4"
           sub="Cada exigência de qualificação técnica do edital e qual atestado do seu acervo comprova (com a evidência)"
         >
           {e.requisitos.length === 0 ? (
@@ -276,6 +385,7 @@ export default function EditalDetalhe() {
                     <span className={`badge ${rq.exige_cat === true ? "blue" : rq.exige_cat === false ? "green" : "yellow"}`}>
                       {rq.exige_cat === true ? "CAT obrigatória" : rq.exige_cat === false ? "CAT não obrigatória" : "CAT indeterminada"}
                     </span>
+                    {rq.pasta_consultada && <span className="badge neutral">Pasta: {PASTAS[rq.pasta_consultada] || rq.pasta_consultada}</span>}
                     {rq.evidencia_cat && <div className="hint">Cláusula: {rq.evidencia_cat}</div>}
                   </div>
                   <div className={`bar ${rq.aderencia >= 70 ? "" : rq.aderencia >= 50 ? "warn" : "bad"}`}>
@@ -325,7 +435,7 @@ export default function EditalDetalhe() {
       )}
 
       {e.status_analise === "concluida" && e.requisitos.length > 0 && (
-        <Panel titulo="Matriz de comprovação técnica" step="4" sub="Requisito × atestado × resultado × ação necessária">
+        <Panel titulo="Matriz de comprovação técnica" step="5" sub="Requisito × atestado × resultado × ação necessária">
           <div className="table-wrap">
             <table className="matrix-table">
               <thead>
@@ -364,7 +474,7 @@ export default function EditalDetalhe() {
         </Panel>
       )}
 
-      <Panel titulo="Prazo e período de apresentação da proposta" step="5">
+      <Panel titulo="Prazo e período de apresentação da proposta" step="6">
         <div className={`countdown priority-${r.prioridade === "high" || r.prioridade === "closed" ? "high" : r.prioridade === "mid" ? "mid" : "low"}`}>
           <div>
             <span className="small muted">Tempo restante para enviar a proposta</span>

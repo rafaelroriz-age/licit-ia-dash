@@ -4,6 +4,8 @@ Não altere requisitos, classificação CAT, quantitativos ou IDs. Não invente 
 Considere também o objeto do edital; um requisito genérico não comprova atividade fora do escopo.
 Compare atividades, natureza da comprovação, unidade, quantitativo e titularidade. Não dê ATENDE
 sem evidência concreta. Na ausência de comprovação suficiente, use PARCIAL ou NAO.
+Se o requisito admitir somatório de atestados, some os quantitativos comprovados; senão, avalie cada um.
+Na evidência, cite o trecho do atestado e o quantitativo comprovado (ex.: área em m²) para anexar na habilitação.
 Para cada requisito recebido, retorne seu requisito_id e um resultado. Não inclua IDs de outros requisitos.
 Retorne apenas JSON no formato:
 {"resultados": [{"requisito_id": 0, "aderencia": 0, "evidencia": null, "lacuna": null,
