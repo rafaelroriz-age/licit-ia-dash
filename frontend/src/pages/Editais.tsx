@@ -8,6 +8,7 @@ import { useToast } from "../components/Toast";
 
 const FILTROS: { id: string; label: string; dica: string }[] = [
   { id: "aderentes", label: "Aderentes", dica: "Analisadas pela IA, com score acima do mínimo e propostas abertas — o que seus atestados atendem." },
+  { id: "outras_fontes", label: "Outras fontes", dica: "Avisos encontrados nos diários oficiais municipais e nas páginas cadastradas em Configurações. Anexe o PDF do edital para a análise completa." },
   { id: "analisados", label: "Analisadas", dica: "Todas as licitações abertas já analisadas pela IA, de qualquer score." },
   { id: "acompanhando", label: "Acompanhando", dica: "Marcadas por você como 'Acompanhando' ou 'Vou participar'." },
   { id: "todos", label: "Todas abertas", dica: "Tudo o que a busca trouxe do PNCP e ainda está aberto, inclusive o que ficou fora do perfil." },
@@ -142,7 +143,7 @@ function ImportarModal({ onClose }: { onClose: () => void }) {
 function ManualModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
-  const [f, setF] = useState({ titulo: "", orgao_nome: "", uf: "", municipio: "", modalidade: "", objeto: "", texto_edital: "", data_abertura_proposta: "", data_encerramento_proposta: "", link_pncp: "" });
+  const [f, setF] = useState({ titulo: "", orgao_nome: "", uf: "", municipio: "", modalidade: "", objeto: "", texto_edital: "", data_publicacao: "", data_abertura_proposta: "", data_encerramento_proposta: "", esclarecimento_ate: "", impugnacao_ate: "", sessao_publica: "", link_pncp: "" });
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -151,11 +152,18 @@ function ManualModal({ onClose }: { onClose: () => void }) {
     ev.preventDefault();
     setEnviando(true);
     try {
+      const { esclarecimento_ate, impugnacao_ate, sessao_publica, ...campos } = f;
       const e = await api<EditalDetalhe>("/editais", {
         method: "POST",
         body: json({
-          ...f,
+          ...campos,
           uf: f.uf || null,
+          data_publicacao: f.data_publicacao || null,
+          cronograma: {
+            esclarecimento_ate: esclarecimento_ate || null,
+            impugnacao_ate: impugnacao_ate || null,
+            sessao_publica: sessao_publica || null,
+          },
           data_abertura_proposta: f.data_abertura_proposta || null,
           data_encerramento_proposta: f.data_encerramento_proposta || null,
           texto_edital: f.texto_edital || null,
@@ -202,12 +210,28 @@ function ManualModal({ onClose }: { onClose: () => void }) {
             <input value={f.uf} onChange={set("uf")} maxLength={2} />
           </div>
           <div className="field">
+            <label>Publicação</label>
+            <input type="date" value={f.data_publicacao} onChange={set("data_publicacao")} />
+          </div>
+          <div className="field">
             <label>Início das propostas</label>
             <input type="datetime-local" value={f.data_abertura_proposta} onChange={set("data_abertura_proposta")} />
           </div>
           <div className="field">
             <label>Fim das propostas</label>
             <input type="datetime-local" value={f.data_encerramento_proposta} onChange={set("data_encerramento_proposta")} />
+          </div>
+          <div className="field">
+            <label>Esclarecimentos até</label>
+            <input type="datetime-local" value={f.esclarecimento_ate} onChange={set("esclarecimento_ate")} />
+          </div>
+          <div className="field">
+            <label>Impugnação até</label>
+            <input type="datetime-local" value={f.impugnacao_ate} onChange={set("impugnacao_ate")} />
+          </div>
+          <div className="field">
+            <label>Sessão pública</label>
+            <input type="datetime-local" value={f.sessao_publica} onChange={set("sessao_publica")} />
           </div>
         </div>
         <div className="field">

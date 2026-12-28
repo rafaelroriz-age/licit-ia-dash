@@ -119,7 +119,7 @@ export interface Atestado {
 export interface EditalResumo {
   id: number;
   numero_controle_pncp: string | null;
-  fonte: "pncp" | "manual";
+  fonte: "pncp" | "manual" | "diario" | "web";
   orgao_nome: string | null;
   unidade_nome: string | null;
   uf: string | null;
@@ -131,6 +131,7 @@ export interface EditalResumo {
   data_publicacao: string | null;
   data_abertura_proposta: string | null;
   data_encerramento_proposta: string | null;
+  cronograma?: Record<string, string | null> | null;
   link_pncp: string | null;
   pre_score: number | null;
   score: number | null;
@@ -167,7 +168,14 @@ export interface Requisito {
   evidencia: string | null;
   lacuna: string | null;
   acao_recomendada: string | null;
+  /** com_cat | sem_cat | sem_cat_e_com_cat (fallback) */
+  pasta_consultada?: string | null;
   matriz: MatrizItem[];
+}
+
+export interface ExigenciaDocumental {
+  descricao: string;
+  clausula: string | null;
 }
 
 export interface EditalDetalhe extends EditalResumo {
@@ -177,6 +185,9 @@ export interface EditalDetalhe extends EditalResumo {
   justificativa: string | null;
   risco_principal: string | null;
   documento_analisado: string | null;
+  consorcio_permitido?: boolean | null;
+  evidencia_consorcio?: string | null;
+  outras_exigencias?: ExigenciaDocumental[];
   notas: string | null;
   requisitos: Requisito[];
   atestados: { id: number; numero_cat: string | null; titulo: string | null; arquivo_nome: string }[];
@@ -191,6 +202,14 @@ export interface Perfil {
   pre_score_minimo: number;
   max_palavras_busca: number;
   max_analises_por_sync: number;
+  usar_diarios: boolean;
+  fontes_web: FonteWeb[];
+}
+
+export interface FonteWeb {
+  nome: string;
+  url: string;
+  uf: string | null;
 }
 
 export interface SyncRun {

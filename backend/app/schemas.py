@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CategoriaAcervo = Literal["pendente", "acervo_tecnico_com_cat", "acervo_tecnico_sem_cat"]
 
@@ -91,6 +91,7 @@ class EditalResumoOut(ORM):
     data_publicacao: datetime | None
     data_abertura_proposta: datetime | None
     data_encerramento_proposta: datetime | None
+    cronograma: dict[str, Any] | None = None
     link_pncp: str | None
     pre_score: float | None
     score: float | None
@@ -127,6 +128,7 @@ class RequisitoOut(ORM):
     evidencia: str | None
     lacuna: str | None
     acao_recomendada: str | None
+    pasta_consultada: str | None = None
     matriz: list[MatrizItemOut] = []
 
 
@@ -144,9 +146,17 @@ class EditalDetalheOut(EditalResumoOut):
     justificativa: str | None
     risco_principal: str | None
     documento_analisado: str | None
+    consorcio_permitido: bool | None = None
+    evidencia_consorcio: str | None = None
+    outras_exigencias: list[dict[str, Any]] = []
     notas: str | None
     requisitos: list[RequisitoOut] = []
     atestados: list[AtestadoRefOut] = []
+
+    @field_validator("outras_exigencias", mode="before")
+    @classmethod
+    def _outras(cls, v: Any) -> Any:
+        return v or []
 
 
 class EditalCreate(BaseModel):
@@ -187,6 +197,12 @@ class ImportarPncpIn(BaseModel):
 # ----------------------------------------------------------------- perfil / sync / kpis
 
 
+class FonteWeb(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+    url: str = Field(pattern=r"^https?://[^\s]+$", max_length=800)
+    uf: str | None = Field(default=None, max_length=2)
+
+
 class PerfilOut(ORM):
     ufs: list[str]
     palavras_chave_extra: list[str]
@@ -196,6 +212,18 @@ class PerfilOut(ORM):
     pre_score_minimo: int
     max_palavras_busca: int
     max_analises_por_sync: int
+    usar_diarios: bool = True
+    fontes_web: list[FonteWeb] = []
+
+    @field_validator("fontes_web", mode="before")
+    @classmethod
+    def _fontes(cls, v: Any) -> Any:
+        return v or []
+
+    @field_validator("usar_diarios", mode="before")
+    @classmethod
+    def _diarios(cls, v: Any) -> Any:
+        return True if v is None else v
 
 
 class PerfilIn(BaseModel):
@@ -207,6 +235,8 @@ class PerfilIn(BaseModel):
     pre_score_minimo: int = Field(default=45, ge=0, le=100)
     max_palavras_busca: int = Field(default=20, ge=1, le=40)
     max_analises_por_sync: int = Field(default=15, ge=0, le=60)
+    usar_diarios: bool = True
+    fontes_web: list[FonteWeb] = Field(default_factory=list, max_length=30)
 
 
 class SyncRunOut(ORM):

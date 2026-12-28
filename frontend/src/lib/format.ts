@@ -42,6 +42,32 @@ export function restante(d: string | null | undefined, agora = new Date()): { te
   return { texto, dias, prioridade: dias < 3 ? "high" : dias < 7 ? "mid" : "low" };
 }
 
+// Situação do período de propostas e mensagem de prioridade, como na demonstração do cliente.
+export function situacaoProposta(
+  inicio: string | null | undefined,
+  fim: string | null | undefined,
+  agora = new Date(),
+): { status: string; cor: "green" | "yellow" | "red" | "neutral"; mensagem: string } {
+  const ini = parseBR(inicio);
+  const r = restante(fim, agora);
+  if (ini && agora < ini) {
+    const dias = Math.ceil((ini.getTime() - agora.getTime()) / 86400000);
+    return { status: "Aguardando abertura", cor: "yellow", mensagem: `Período de propostas ainda não iniciado (abre em ${dias} dia(s))` };
+  }
+  if (r.prioridade === "closed") return { status: "Prazo encerrado", cor: "red", mensagem: "O prazo para apresentação da proposta terminou" };
+  if (r.dias === null) return { status: "Recebendo propostas", cor: "neutral", mensagem: "Data de encerramento não informada" };
+  if (r.prioridade === "high") return { status: "Recebendo propostas", cor: "red", mensagem: "PRIORIDADE MÁXIMA: concluir e enviar a proposta" };
+  if (r.prioridade === "mid") return { status: "Recebendo propostas", cor: "yellow", mensagem: "Prazo curto: finalizar documentação e validações" };
+  return { status: "Recebendo propostas", cor: "green", mensagem: "Prazo operacional adequado" };
+}
+
+export const FONTES: Record<string, string> = {
+  pncp: "PNCP",
+  manual: "Manual",
+  diario: "Diário oficial",
+  web: "Página web",
+};
+
 export function faixaLabel(f: string | null): string {
   return f === "alta" ? "Alta aderência" : f === "ressalvas" ? "Com ressalvas" : f === "baixa" ? "Baixa aderência" : "Não analisado";
 }
