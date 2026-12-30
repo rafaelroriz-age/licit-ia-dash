@@ -54,7 +54,8 @@ Sem `DATABASE_URL`, o backend usa SQLite local (`backend/local.db`).
 | --- | --- |
 | Deploy do frontend | automático a cada merge na `main` que altere `frontend/` |
 | Deploy do backend | automático a cada merge na `main` que altere `backend/` (testes → API do Render) |
-| Busca diária | workflow `cron-sync.yml` (07:00); manual em Actions → "Run workflow" |
+| Busca diária | workflow `cron-sync.yml` (07:00); manual em Actions → "Run workflow". Falha em parte das fontes vira aviso no resumo; só fica vermelha se a busca não rodar |
+| Keep-alive | workflow `keep-alive.yml`, a cada 10 min das 07h às 21h; falha se a API ou o banco não responder |
 | Trocar a senha | gere o hash: `python -c "import bcrypt;print(bcrypt.hashpw(b'NOVA', bcrypt.gensalt()).decode())"` e atualize `ADMIN_PASSWORD_HASH` no Render (Environment) |
 | Trocar a chave/modelo da IA | `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` no Render |
 | Ajustar a IA | prompts versionados em `backend/app/prompts/*.md` |

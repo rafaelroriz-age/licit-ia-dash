@@ -1,0 +1,27 @@
+name: Keep-alive da API
+
+on:
+  schedule:
+    - cron: "*/10 10-23 * * *"  # 07h–20h59 (Brasília): mantém o Render gratuito acordado
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Ping
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then echo "::error::Variável API_URL não configurada"; exit 1; fi
+          corpo=$(curl -fsS --retry 4 --retry-all-errors --retry-delay 10 --max-time 80 "$API_URL/api/health")
+          echo "$corpo"
+          echo "$corpo" | grep -q '"db":"ok"' || { echo "::error::API no ar, mas sem acesso ao banco"; exit 1; }

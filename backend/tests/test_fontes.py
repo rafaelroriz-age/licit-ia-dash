@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.db import SessionLocal, agora
@@ -156,9 +157,40 @@ def test_falha_em_outra_fonte_deixa_busca_parcial(client, auth, monkeypatch):
     monkeypatch.setattr(pncp, "buscar_editais", lambda *a, **kw: (0, []))
 
     def falhar(*a, **kw):
-        raise fx.FonteError("api.queridodiario.ok.org.br: ConnectError")
+        raise fx.FonteError("api.queridodiario.org.br: ConnectError")
 
     monkeypatch.setattr(fx, "buscar_diarios", falhar)
     assert client.post("/api/sync", headers=auth).status_code == 202
     run = client.get("/api/sync/status", headers=auth).json()[0]
     assert run["status"] == "parcial" and "outras fontes 1" in run["etapa"]
+
+
+def test_querido_diario_repete_e_preserva_lotes_lidos(monkeypatch):
+    from tests.conftest import buscar_diarios_real
+
+    monkeypatch.setattr(fx.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fx, "IDS_POR_CONSULTA", 1)
+    cidades = [
+        {"territory_id": "1", "state_code": "GO", "availability_date": "2020-01-01"},
+        {"territory_id": "2", "state_code": "GO", "availability_date": "2020-01-01"},
+        {"territory_id": "3", "state_code": "GO", "availability_date": ""},
+    ]
+    monkeypatch.setattr(fx, "cidades_qd", lambda: cidades)
+    chamadas = []
+
+    class Resposta:
+        def json(self):
+            return GAZETTES
+
+    def get(url, params=None, timeout=None):
+        ids = [v for k, v in params if k == "territory_ids"]
+        chamadas.append(ids)
+        if ids == ["2"] or len(chamadas) == 1:
+            raise fx.FonteError("api: HTTP 503")
+        return Resposta()
+
+    monkeypatch.setattr(fx, "_get", get)
+    with pytest.raises(fx.FonteError) as erro:
+        buscar_diarios_real(["reforma"], ["GO"])
+    assert erro.value.itens  # o lote 1 foi lido na segunda tentativa
+    assert ["3"] not in chamadas  # município sem cobertura não é consultado
