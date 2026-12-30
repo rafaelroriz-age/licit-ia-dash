@@ -313,7 +313,7 @@ licit_ia_dash/
 - Backend **FastAPI (Python 3.12)** em vez de NestJS — melhor ecossistema para PDF (pypdfium2) e menor consumo de memória no plano free (512 MB).
 - Banco **Supabase Postgres (sa-east-1)**, schema `licit` acessado por role dedicada `licit_app` via pooler (IPv4); o schema não é exposto pela API REST do Supabase.
 - PDFs dos atestados guardados em `bytea` no próprio Postgres (CATs < 1 MB); editais não são guardados, só os trechos de texto analisados.
-- **Sem Redis/BullMQ:** jobs em `BackgroundTasks` + tabela `sync_runs`; agendamento por **GitHub Actions** (busca diária 07:00 BRT e keep-alive em horário comercial).
+- **Sem Redis/BullMQ:** fila na tabela `jobs` do próprio PostgreSQL ([DEC-008](./projeto/decisoes.md)) + tabela `sync_runs`; agendamento por **GitHub Actions** (busca diária 07:00 BRT e keep-alive em horário comercial).
 - **Sem pgvector:** pré-filtro léxico (cobertura ponderada por IDF entre objeto do edital e acervo) e IA apenas nos melhores candidatos.
 - IA **DeepSeek `deepseek-flash`** (V4.1 Flash, JSON mode + visão): lê CATs escaneadas renderizando as páginas como imagem; extrai requisitos e monta a matriz. Score calculado no backend (média ponderada; lacuna obrigatória limita a 69%).
 - Autenticação de **usuário único** (hash bcrypt + JWT em variáveis de ambiente), sem RBAC no MVP.

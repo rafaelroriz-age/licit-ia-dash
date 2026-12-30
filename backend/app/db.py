@@ -25,8 +25,8 @@ def _make_engine(url: str):
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=3,
-        max_overflow=2,
+        pool_size=4,
+        max_overflow=3,
         pool_recycle=300,
         connect_args={"connect_timeout": 8},
     )

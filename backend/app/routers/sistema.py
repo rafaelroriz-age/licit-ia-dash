@@ -8,9 +8,9 @@ from ..auth import usuario_atual, usuario_ou_cron
 from ..db import agora, get_db
 from ..models import Atestado, Edital, SyncRun
 from ..schemas import KpisOut, PerfilIn, PerfilOut, SyncRunOut
-from ..services import supabase_admin
+from ..services import jobs, supabase_admin
 from ..services.matcher import PreFiltro
-from ..services.sync import atestado_dict, executar_sync, iniciar_execucao, obter_perfil
+from ..services.sync import atestado_dict, iniciar_execucao, obter_perfil
 
 router = APIRouter(tags=["sistema"])
 
@@ -85,7 +85,7 @@ def salvar_perfil(dados: PerfilIn, db: Session = Depends(get_db)):
 def disparar_sync(background: BackgroundTasks, quem: str = Depends(usuario_ou_cron)):
     run, novo = iniciar_execucao("cron" if quem == "cron" else "manual")
     if novo:
-        background.add_task(executar_sync, run.id)
+        background.add_task(jobs.despertar)
     return run
 
 

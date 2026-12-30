@@ -123,8 +123,7 @@ def test_upload_dispara_reavaliacao(client, auth, monkeypatch):
         auto_reavaliar_atestados = True
 
     monkeypatch.setattr(sync_mod, "get_settings", lambda: FakeSettings())
-    monkeypatch.setattr(sync_mod, "iniciar_execucao", lambda origem: (type("R", (), {"id": 1})(), True))
-    monkeypatch.setattr(sync_mod, "executar_sync", lambda run_id: chamadas.append(f"sync:{run_id}"))
+    monkeypatch.setattr(sync_mod, "_executar", lambda run_id, dono: chamadas.append(f"sync:{run_id}"))
     assert rotas_atestados.agendar_reavaliacao_acervo is sync_mod.agendar_reavaliacao_acervo
 
     r = client.post(
