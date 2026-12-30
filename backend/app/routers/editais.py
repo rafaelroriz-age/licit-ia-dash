@@ -15,8 +15,8 @@ from ..schemas import (
     EditalUpdate,
     ImportarPncpIn,
 )
-from ..services import pdf, pncp
-from ..services.analyzer import analisar_edital, aplicar_dados_pncp, recortar_trechos
+from ..services import jobs, pdf, pncp
+from ..services.analyzer import aplicar_dados_pncp, recortar_trechos
 from ..services.atestados import extrair_texto_pdf
 from ..services.sync import obter_perfil
 
@@ -28,6 +28,18 @@ def _obter(db: Session, edital_id: int) -> Edital:
     if e is None:
         raise HTTPException(404, "Edital não encontrado")
     return e
+
+
+def _em_analise(e: Edital) -> bool:
+    return e.status_analise == "analisando" and e.analise_lease_ate is not None and e.analise_lease_ate >= agora()
+
+
+def _pedir_analise(db: Session, background: BackgroundTasks, e: Edital, baixar: bool) -> None:
+    e.status_analise = "aguardando"
+    e.erro = None
+    jobs.enfileirar(db, "analise", e.id, {"baixar_documentos": baixar})
+    db.commit()
+    background.add_task(jobs.despertar)
 
 
 def _aberto():
@@ -111,9 +123,7 @@ def criar_manual(dados: EditalCreate, background: BackgroundTasks, db: Session =
     db.add(e)
     db.commit()
     if dados.analisar:
-        e.status_analise = "aguardando"
-        db.commit()
-        background.add_task(analisar_edital, e.id, False)
+        _pedir_analise(db, background, e, baixar=False)
     return _detalhe(db, e)
 
 
@@ -132,9 +142,8 @@ def importar_pncp(dados: ImportarPncpIn, background: BackgroundTasks, db: Sessio
         e = Edital(fonte="pncp", cronograma={}, palavra_chave_origem="importação manual")
         db.add(e)
     aplicar_dados_pncp(e, det)
-    e.status_analise = "aguardando"
-    db.commit()
-    background.add_task(analisar_edital, e.id, True)
+    db.flush()
+    _pedir_analise(db, background, e, baixar=True)
     return _detalhe(db, e)
 
 
@@ -178,10 +187,8 @@ def excluir(edital_id: int, db: Session = Depends(get_db)):
 @router.post("/{edital_id}/analisar", response_model=EditalResumoOut)
 def analisar(edital_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
     e = _obter(db, edital_id)
-    e.status_analise = "aguardando"
-    e.erro = None
-    db.commit()
-    background.add_task(analisar_edital, e.id, e.fonte in ("pncp", "web"))
+    if not _em_analise(e):  # clique repetido não paga a IA duas vezes
+        _pedir_analise(db, background, e, baixar=e.fonte in ("pncp", "web"))
     return e
 
 
@@ -203,7 +210,6 @@ async def enviar_arquivo(
     e.texto_edital = recortar_trechos(texto)
     e.documento_analisado = arquivo.filename
     e.analise_parcial = False
-    e.status_analise = "aguardando"
-    db.commit()
-    background.add_task(analisar_edital, e.id, False)
+    # Documento novo: se havia análise em curso, o resultado dela é descartado.
+    _pedir_analise(db, background, e, baixar=False)
     return e

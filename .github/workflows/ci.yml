@@ -13,6 +13,13 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -26,7 +33,12 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest -q
+      - name: Testes (SQLite)
+        run: pytest -q
+      - name: Testes (PostgreSQL, como em produção)
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:teste@localhost:5432/postgres
+        run: pytest -q
 
   frontend:
     runs-on: ubuntu-latest

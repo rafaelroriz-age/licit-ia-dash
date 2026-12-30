@@ -119,6 +119,9 @@ class Edital(Base):
     notas: Mapped[str | None] = mapped_column(Text)
     erro: Mapped[str | None] = mapped_column(Text)
     analisado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Quem está analisando e até quando a reserva vale (ver services/jobs.py).
+    analise_dono: Mapped[str | None] = mapped_column(String(60))
+    analise_lease_ate: Mapped[datetime | None] = mapped_column(DateTime)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, onupdate=agora)
 
@@ -201,3 +204,25 @@ class SyncRun(Base):
     analisados: Mapped[int] = mapped_column(Integer, default=0)
     aderentes: Mapped[int] = mapped_column(Integer, default=0)
     log: Mapped[str | None] = mapped_column(Text)
+
+
+class Job(Base):
+    """Trabalho em segundo plano persistido (ver services/jobs.py)."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # sync | atestado | analise
+    tipo: Mapped[str] = mapped_column(String(20), index=True)
+    ref_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    dados: Mapped[dict] = mapped_column(JSON, default=dict)
+    # fila | executando | concluido | erro
+    status: Mapped[str] = mapped_column(String(20), default="fila", index=True)
+    tentativas: Mapped[int] = mapped_column(Integer, default=0)
+    dono: Mapped[str | None] = mapped_column(String(60))
+    lease_ate: Mapped[datetime | None] = mapped_column(DateTime)
+    executar_apos: Mapped[datetime | None] = mapped_column(DateTime)
+    erro: Mapped[str | None] = mapped_column(Text)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    iniciado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    finalizado_em: Mapped[datetime | None] = mapped_column(DateTime)

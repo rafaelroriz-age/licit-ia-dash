@@ -198,3 +198,26 @@ O cliente pediu (23/12) que o sistema abra o edital ou TR e compare com a capaci
 - Beneficio: TR com capacidade operacional por atestado e profissional por CAT deixa de cair em "análise parcial" e entra em "Aderentes" quando o acervo comprova.
 - Risco: a classificação ainda depende de a IA separar os requisitos por natureza; se rotular os dois como técnico-profissional, a dispensa fica indeterminada (resultado conservador).
 - Mitigacao: toda classificação exige citação literal encontrada no texto; consórcio só é considerado com citação que fale em consórcio e coerente com o valor.
+
+## DEC-008 - Fila de trabalhos no próprio PostgreSQL
+
+Data: 30/12/2026
+
+### Contexto
+
+Busca, leitura de atestados e análises rodavam na memória do processo. No Render gratuito, que dorme e reinicia, um reinício perdia o trabalho, e no deploy a versão nova marcava como erro a busca que a antiga ainda executava (BUS-01). Análise manual e busca também podiam processar o mesmo edital ao mesmo tempo (BUS-02).
+
+### Alternativas avaliadas
+
+1. Redis com fila dedicada (Celery, RQ): mais um serviço para pagar e operar.
+2. Tabela `jobs` no PostgreSQL já existente, com duas threads no processo da API.
+
+### Decisao
+
+Adotar a alternativa 2 (`backend/app/services/jobs.py`). O trabalho é gravado na mesma transação do pedido. Quem executa renova uma concessão de 3 minutos; se o processo morre, ela vence e outro processo retoma, no máximo 3 vezes. O edital tem reserva própria, atômica, e o resultado só é gravado por quem ainda tem a reserva.
+
+### Consequencias
+
+- Beneficio: reinício não perde nem duplica trabalho; editais já validados não voltam à IA; clique repetido não paga a IA de novo.
+- Risco: a retomada leva até 3 minutos, e só acontece com o servidor acordado (o keep-alive cobre das 07h às 21h). A coleta no PNCP recomeça do início, sem duplicar editais; o ponto de retomada é por edital analisado e, nos atestados, depois do OCR.
+- Mitigacao: depois de 3 quedas o trabalho termina em "erro", com o motivo na tela.

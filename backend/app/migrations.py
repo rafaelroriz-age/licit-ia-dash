@@ -19,6 +19,8 @@ def migrar_acervo_cat(engine: Engine) -> None:
             "consorcio_permitido": "BOOLEAN",
             "evidencia_consorcio": "TEXT",
             "outras_exigencias": "JSON",
+            "analise_dono": "VARCHAR(60)",
+            "analise_lease_ate": "TIMESTAMP",
         },
         "perfil_busca": {"usar_diarios": "BOOLEAN NOT NULL DEFAULT TRUE", "fontes_web": "JSON"},
         "requisitos": {"exige_cat": "BOOLEAN", "evidencia_cat": "TEXT", "pasta_consultada": "VARCHAR(30)"},

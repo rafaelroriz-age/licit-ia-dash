@@ -8,7 +8,8 @@ import bcrypt
 import pytest
 
 _TMP = Path(tempfile.mkdtemp())
-os.environ["DATABASE_URL"] = f"sqlite:///{(_TMP / 'test.db').as_posix()}"
+# TEST_DATABASE_URL aponta para um PostgreSQL descartável: as tabelas são apagadas a cada teste.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(_TMP / 'test.db').as_posix()}"
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD_HASH"] = bcrypt.hashpw(b"senha-teste", bcrypt.gensalt(rounds=4)).decode()
 _HASH_CARLOS = bcrypt.hashpw(b"senha-carlos-teste", bcrypt.gensalt(rounds=4)).decode()
@@ -19,6 +20,7 @@ os.environ["JWT_SECRET"] = "segredo-de-teste-com-mais-de-32-bytes"
 os.environ["CRON_TOKEN"] = "cron-teste"
 os.environ["DEEPSEEK_API_KEY"] = "chave-falsa"
 os.environ["AUTO_REAVALIAR_ATESTADOS"] = "0"
+os.environ["JOBS_WORKER"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -3,10 +3,12 @@
 import json
 import logging
 import re
+import uuid
+from datetime import timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, field_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 
 from ..config import get_settings
 from ..db import SessionLocal, agora
@@ -256,14 +258,43 @@ def resumo_atestados(atestados: list[Atestado]) -> list[dict[str, Any]]:
     ]
 
 
-def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
+RESERVA_ANALISE = timedelta(minutes=3)  # renovada pelo pulso do trabalho (services/jobs.py)
+
+
+def reservar_analise(db, edital_id: int, dono: str) -> bool:
+    """Reserva atômica: de dois processos que tentam o mesmo edital, só um recebe True."""
+    agora_ = agora()
+    pego = db.execute(
+        update(Edital)
+        .where(
+            Edital.id == edital_id,
+            or_(
+                Edital.status_analise != "analisando",
+                Edital.analise_dono == dono,
+                Edital.analise_lease_ate.is_(None),
+                Edital.analise_lease_ate < agora_,
+            ),
+        )
+        .values(status_analise="analisando", analise_dono=dono, analise_lease_ate=agora_ + RESERVA_ANALISE, erro=None)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.commit()
+    return bool(pego)
+
+
+def _ainda_reservado(db, e: Edital, dono: str) -> bool:
+    """Trava a linha e confirma que ninguém assumiu, ou pediu nova análise, enquanto a IA respondia."""
+    db.refresh(e, with_for_update=True)
+    return e.status_analise == "analisando" and e.analise_dono == dono
+
+
+def analisar_edital(edital_id: int, baixar_documentos: bool = True, dono: str | None = None) -> bool:
+    """Analisa e grava o resultado. Retorna False se o edital está, ou passou a estar, com outro trabalho."""
+    dono = dono or f"avulso:{uuid.uuid4().hex[:12]}"
     with SessionLocal() as db:
+        if not reservar_analise(db, edital_id, dono):
+            return False
         e = db.get(Edital, edital_id)
-        if e is None:
-            return
-        e.status_analise = "analisando"
-        e.erro = None
-        db.commit()
         try:
             atestados = list(db.scalars(select(Atestado).where(Atestado.status == "pronto").order_by(Atestado.id)))
             if not atestados:
@@ -312,20 +343,30 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True) -> None:
             # A classificação pode ter mudado enquanto a IA processava.
             db.flush()
             db.expire_all()
+            if not _ainda_reservado(db, e, dono):
+                db.rollback()
+                log.info("Análise do edital %s descartada: outro trabalho assumiu", edital_id)
+                return False
             atuais = list(db.scalars(select(Atestado).where(Atestado.status == "pronto")))
             permitidos = {
                 i: {a.id for a in atuais if elegivel_cat(a, r.exige_cat)} for i, r in enumerate(analise.requisitos)
             }
             salvar_analise(db, e, analise, permitidos)
             db.commit()
+            return True
         except Exception as exc:  # noqa: BLE001
             log.exception("Falha ao analisar edital %s", edital_id)
             db.rollback()
             e = db.get(Edital, edital_id)
-            if e is not None:
-                e.status_analise = "erro"
-                e.erro = str(exc)[:1000]
-                db.commit()
+            if e is None:
+                return False  # excluído durante a análise
+            if not _ainda_reservado(db, e, dono):
+                db.rollback()
+                return False
+            e.status_analise = "erro"
+            e.erro = str(exc)[:1000]
+            db.commit()
+            return True
 
 
 COM_CAT = "acervo_tecnico_com_cat"

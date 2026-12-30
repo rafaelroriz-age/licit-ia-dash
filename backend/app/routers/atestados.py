@@ -8,8 +8,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..models import Atestado, AtestadoArquivo, Edital
 from ..schemas import AtestadoDetalheOut, AtestadoOut, AtestadoUpdate, CategoriaAcervo
-from ..services import pdf
-from ..services.atestados import processar_atestado
+from ..services import jobs, pdf
 from ..services.sync import agendar_reavaliacao_acervo
 
 router = APIRouter(prefix="/atestados", tags=["atestados"], dependencies=[Depends(usuario_atual)])
@@ -61,10 +60,12 @@ async def enviar(
         a.arquivo = AtestadoArquivo(nome=nome, tamanho=len(dados), dados=dados)
         db.add(a)
         criados.append(a)
-    db.commit()
+    db.flush()
     for a in criados:
-        background.add_task(processar_atestado, a.id)
-    background.add_task(agendar_reavaliacao_acervo)
+        jobs.enfileirar(db, "atestado", a.id)
+    agendar_reavaliacao_acervo(db)
+    db.commit()
+    background.add_task(jobs.despertar)
     return criados
 
 
@@ -100,12 +101,13 @@ def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTas
         a.erro = None
     if mudou_categoria:
         invalidar_analises(db)
-    db.commit()
     if a.status == "pronto" and any(
         c in alterados
         for c in ("objeto", "atividades", "palavras_chave", "tags", "titulo", "categoria_acervo", "numero_cat")
     ):
-        background.add_task(agendar_reavaliacao_acervo)
+        agendar_reavaliacao_acervo(db)
+    db.commit()
+    background.add_task(jobs.despertar)
     return a
 
 
@@ -113,8 +115,9 @@ def atualizar(atestado_id: int, dados: AtestadoUpdate, background: BackgroundTas
 def excluir(atestado_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
     db.delete(_obter(db, atestado_id))
     invalidar_analises(db)
+    agendar_reavaliacao_acervo(db)
     db.commit()
-    background.add_task(agendar_reavaliacao_acervo)
+    background.add_task(jobs.despertar)
     return Response(status_code=204)
 
 
@@ -137,8 +140,10 @@ def reprocessar(atestado_id: int, background: BackgroundTasks, db: Session = Dep
     a.status = "processando"
     a.categoria_acervo = "pendente"
     a.erro = None
+    a.texto_extraido = None  # reler refaz o OCR
     invalidar_analises(db)
+    jobs.enfileirar(db, "atestado", a.id)
+    agendar_reavaliacao_acervo(db)
     db.commit()
-    background.add_task(processar_atestado, a.id)
-    background.add_task(agendar_reavaliacao_acervo)
+    background.add_task(jobs.despertar)
     return a

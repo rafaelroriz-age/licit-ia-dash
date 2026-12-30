@@ -95,17 +95,18 @@ def processar_atestado(atestado_id: int) -> None:
     s = get_settings()
     with SessionLocal() as db:
         a = db.get(Atestado, atestado_id)
-        if a is None or a.arquivo is None:
+        if a is None or a.arquivo is None or a.status != "processando":
             return
-        a.status = "processando"
         a.erro = None
         db.commit()
         try:
-            texto, paginas, ocr = extrair_texto_pdf(a.arquivo.dados, s.max_paginas_ocr_atestado)
-            a.texto_extraido = texto[:200_000]
-            a.paginas = paginas
-            a.paginas_ocr = ocr
-            db.commit()
+            texto = a.texto_extraido or ""
+            if not texto.strip():  # preenchido só quando um reinício interrompeu depois do OCR
+                texto, paginas, ocr = extrair_texto_pdf(a.arquivo.dados, s.max_paginas_ocr_atestado)
+                a.texto_extraido = texto[:200_000]
+                a.paginas = paginas
+                a.paginas_ocr = ocr
+                db.commit()
             if not texto.strip():
                 raise ValueError("Não foi possível ler texto do PDF")
             bruto = chat_json(

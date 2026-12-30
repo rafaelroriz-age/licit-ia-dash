@@ -4,19 +4,17 @@ import logging
 import threading
 from datetime import timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 
 from ..config import get_settings
 from ..db import SessionLocal, agora
-from ..models import Atestado, Edital, PerfilBusca, SyncRun
-from . import fontes_externas, pncp
+from ..models import Atestado, Edital, Job, PerfilBusca, SyncRun
+from . import fontes_externas, jobs, pncp
 from .analyzer import analisar_edital
 from .matcher import PreFiltro, contem_excluida
 
 log = logging.getLogger(__name__)
-_lock = threading.Lock()
 _agendamento = threading.RLock()
-_pendente = False
 PAGINAS_POR_TERMO = 2
 STATUS_REAVALIAVEIS = ("pendente", "aguardando", "descartado_prefiltro", "erro")
 ORIGENS_REAVALIACAO = ("atestado", "acervo")
@@ -63,10 +61,11 @@ def _log(db, run: SyncRun, msg: str) -> None:
 
 
 def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
-    """Cria um SyncRun; se já houver um rodando há menos de 90 min, devolve o existente."""
+    """Cria a busca e o trabalho que vai executá-la; se já houver uma ativa, devolve a existente."""
     with _agendamento, SessionLocal() as db:
+        jobs.travar_fila(db)
         rodando = db.scalars(select(SyncRun).where(SyncRun.status == "executando").order_by(SyncRun.id.desc())).first()
-        if rodando and (_lock.locked() or rodando.iniciado_em > agora() - timedelta(minutes=90)):
+        if rodando and jobs.tem_job_ativo(db, "sync", rodando.id):
             return rodando, False
         if rodando:
             rodando.status = "erro"
@@ -74,38 +73,34 @@ def iniciar_execucao(origem: str) -> tuple[SyncRun, bool]:
             rodando.etapa = "Busca anterior expirou; inicie uma nova busca."
         run = SyncRun(origem=origem)
         db.add(run)
+        db.flush()
+        jobs.enfileirar(db, "sync", run.id)
         db.commit()
         db.refresh(run)
         return run, True
 
 
-def agendar_reavaliacao_acervo() -> None:
-    """Agrupa alterações do acervo ocorridas durante uma busca em uma próxima execução."""
-    global _pendente
-    if not get_settings().auto_reavaliar_atestados:
-        return
-    with _agendamento:
-        run, novo = iniciar_execucao("atestado")
-        if not novo:
-            _pendente = True
-    if novo:
-        executar_sync(run.id)
+def agendar_reavaliacao_acervo(db) -> None:
+    """Pede uma nova busca após mudança no acervo, na mesma transação da mudança.
+
+    Várias mudanças seguidas viram um só trabalho. Se uma busca já estiver rodando, a
+    reavaliação espera por ela; se houver atestado sendo lido, espera a leitura terminar.
+    """
+    if get_settings().auto_reavaliar_atestados:
+        jobs.enfileirar(db, "sync", None, {"origem": "atestado"})
 
 
-def executar_sync(run_id: int) -> None:
-    global _pendente
-    # Espera pela execução em curso em vez de abandonar silenciosamente o SyncRun.
-    with _lock:
-        while True:
-            _executar(run_id)
-            with _agendamento:
-                if not _pendente:
-                    return
-                run, novo = iniciar_execucao("atestado")
-                if not novo:
-                    return  # outra execução já agendada consumirá a pendência
-                _pendente = False
-                run_id = run.id
+def executar_job(job_id: int) -> None:
+    with SessionLocal() as db:
+        job = db.get(Job, job_id)
+        if job.ref_id is None:
+            run = SyncRun(origem=(job.dados or {}).get("origem") or "atestado")
+            db.add(run)
+            db.flush()
+            job.ref_id = run.id
+            db.commit()
+        run_id = job.ref_id
+    _executar(run_id, jobs.dono_do_job(job_id))
 
 
 def _avaliar(
@@ -134,12 +129,31 @@ def _avaliar(
     return av, motivo
 
 
-def _executar(run_id: int) -> None:
+def _executar(run_id: int, dono: str) -> None:
     with SessionLocal() as db:
         run = db.get(SyncRun, run_id)
         if run is None or run.status != "executando":
             return
         try:
+            if run.log:
+                # Retomada após reinício: a coleta não duplica editais e os já validados não voltam à IA.
+                run.encontrados = 0
+                _log(db, run, "Retomando a busca após reinício do servidor")
+            # Reservas vencidas, ou deixadas por esta mesma busca antes do reinício, voltam para a fila.
+            db.execute(
+                update(Edital)
+                .where(
+                    Edital.status_analise == "analisando",
+                    or_(
+                        Edital.analise_dono == dono,
+                        Edital.analise_lease_ate.is_(None),
+                        Edital.analise_lease_ate < agora(),
+                    ),
+                )
+                .values(status_analise="aguardando")
+                .execution_options(synchronize_session=False)
+            )
+            db.commit()
             perfil = obter_perfil(db)
             atestados = list(db.scalars(select(Atestado).where(Atestado.status == "pronto")))
             if not atestados:
@@ -251,7 +265,9 @@ def _executar(run_id: int) -> None:
                         e.status_analise, e.erro = "pendente", None
                     continue
                 if e.status_analise in STATUS_REAVALIAVEIS or (
-                    revalidar_analisados and e.status_analise == "concluida"
+                    revalidar_analisados
+                    and e.status_analise == "concluida"
+                    and (e.analisado_em is None or e.analisado_em < run.iniciado_em)
                 ):
                     e.status_analise = "aguardando"
                     e.erro = None
@@ -264,7 +280,7 @@ def _executar(run_id: int) -> None:
                 )
             )
             run.candidatos = len(candidatos)
-            fila = [e.id for e in candidatos[: perfil.max_analises_por_sync]]
+            fila = [e.id for e in candidatos[: max(0, perfil.max_analises_por_sync - run.analisados)]]
             _log(
                 db,
                 run,
@@ -281,9 +297,11 @@ def _executar(run_id: int) -> None:
                 titulo_edital = (e_antes.objeto or e_antes.titulo or "")[:80]
                 manual = e_antes.fonte == "manual"
                 _log(db, run, f"Validando com IA {i} de {len(fila)}: {titulo_edital}")
-                analisar_edital(edital_id, baixar_documentos=not manual)
+                analisado = analisar_edital(edital_id, baixar_documentos=not manual, dono=dono)
                 db.expire_all()
                 run = db.get(SyncRun, run_id)
+                if analisado is False:
+                    continue  # pedido na tela durante a busca: outro trabalho cuida deste edital
                 e = db.get(Edital, edital_id)
                 if e and e.status_analise == "concluida":
                     run.analisados += 1

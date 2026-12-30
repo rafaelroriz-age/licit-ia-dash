@@ -4,6 +4,8 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+JWT_SECRET_DEV = "dev-secret-troque-em-producao"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
@@ -20,12 +22,14 @@ class Settings(BaseSettings):
     admin_password_hash: str = ""
     # JSON com a lista de usuários: [{"usuario": "...", "senha_hash": "...", "nome": "...", "perfil": "..."}]
     app_users: str = ""
-    jwt_secret: str = "dev-secret-troque-em-producao"
+    jwt_secret: str = JWT_SECRET_DEV
     jwt_exp_hours: int = 72
 
     cron_token: str = ""
     cors_origins: str = "http://localhost:5173,https://rafaelroriz-age.github.io"
     auto_reavaliar_atestados: bool = True
+    # Desligado nos testes: os trabalhos rodam na própria requisição.
+    jobs_worker: bool = True
 
     # Gestão do projeto Supabase (botão "Reativar banco de dados")
     supabase_project_ref: str = ""
@@ -40,6 +44,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
     max_paginas_ocr_atestado: int = 20
     max_paginas_ocr_edital: int = 16
+
+    def validar_producao(self) -> None:
+        """Com banco real, não sobe com o segredo de desenvolvimento, que é público no repositório."""
+        if not self.database_url.startswith("sqlite") and self.jwt_secret in ("", JWT_SECRET_DEV):
+            raise RuntimeError("Defina JWT_SECRET: com o valor padrão qualquer pessoa poderia criar um login válido.")
 
     @property
     def cors_list(self) -> list[str]:
