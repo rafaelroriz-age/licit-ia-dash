@@ -27,7 +27,7 @@ from ..config import get_settings
 
 log = logging.getLogger(__name__)
 
-QD_URL = "https://api.queridodiario.ok.org.br"
+QD_URL = "https://api.queridodiario.org.br"
 # Robôs devem se identificar; sites que exigem navegador não são contornados.
 USER_AGENT = "MatchLicitacoesIA/1.0 (monitor de licitacoes; respeita robots.txt)"
 HEADERS = {"User-Agent": USER_AGENT, "Accept": "text/html,application/json,application/pdf;q=0.9,*/*;q=0.5"}
@@ -35,6 +35,7 @@ IDS_POR_CONSULTA = 40
 MAX_ITENS_PAGINA = 60
 MAX_PDF_MB = 25
 PAUSA_ENTRE_REQUISICOES_S = 1.0
+ESPERAS_REPETICAO_S = (5, 20)
 
 TERMOS_AVISO = (
     '"aviso de licitação"',
@@ -73,7 +74,11 @@ DATA_HORA = re.compile(
 
 
 class FonteError(RuntimeError):
-    pass
+    """Fonte indisponível. ``itens`` guarda o que foi lido antes da falha."""
+
+    def __init__(self, msg: str, itens: "list[Oportunidade] | None" = None) -> None:
+        super().__init__(msg)
+        self.itens = itens or []
 
 
 @dataclass
@@ -129,6 +134,17 @@ def _chave(*partes: str) -> str:
     return hashlib.sha1("|".join(limpar_texto(p).lower() for p in partes).encode()).hexdigest()[:20]
 
 
+def _get_com_repeticao(url: str, params: Any = None, timeout: float | None = None) -> httpx.Response:
+    """Para a API pública do Querido Diário, que devolve 503 quando reinicia."""
+    for espera in ESPERAS_REPETICAO_S:
+        try:
+            return _get(url, params, timeout)
+        except FonteError as exc:
+            log.warning("%s; nova tentativa em %ss", exc, espera)
+            time.sleep(espera)
+    return _get(url, params, timeout)
+
+
 def _get(url: str, params: Any = None, timeout: float | None = None) -> httpx.Response:
     try:
         r = httpx.get(
@@ -180,14 +196,19 @@ _cidades: tuple[float, list[dict[str, Any]]] | None = None
 def cidades_qd() -> list[dict[str, Any]]:
     global _cidades
     if _cidades is None or time.time() - _cidades[0] > 24 * 3600:
-        dados = _get(f"{QD_URL}/cities", timeout=40).json()
+        try:
+            dados = _get_com_repeticao(f"{QD_URL}/cities", timeout=40).json()
+        except ValueError as exc:
+            raise FonteError("Querido Diário: resposta inválida") from exc
         _cidades = (time.time(), list(dados.get("cities") or []))
     return _cidades[1]
 
 
 def territorios_qd(ufs: list[str] | None) -> list[dict[str, Any]]:
     alvo = {u.upper() for u in ufs or []}
-    return [c for c in cidades_qd() if not alvo or str(c.get("state_code", "")).upper() in alvo]
+    cidades = [c for c in cidades_qd() if not alvo or str(c.get("state_code", "")).upper() in alvo]
+    # A lista traz todos os municípios do país; só os que têm data de cobertura possuem diários na base.
+    return [c for c in cidades if c.get("availability_date")] or cidades
 
 
 def montar_consulta_qd(termos: list[str]) -> str:
@@ -208,6 +229,7 @@ def buscar_diarios(
     lotes = [ids[i : i + IDS_POR_CONSULTA] for i in range(0, len(ids), IDS_POR_CONSULTA)] or [[]]
     desde = (date.today() - timedelta(days=dias)).isoformat()
     saida: dict[str, Oportunidade] = {}
+    falhas: list[str] = []
     for i, lote in enumerate(lotes):
         if i:
             time.sleep(PAUSA_ENTRE_REQUISICOES_S)
@@ -219,9 +241,17 @@ def buscar_diarios(
             ("size", por_consulta),
             ("sort_by", "descending_date"),
         ] + [("territory_ids", t) for t in lote]
-        dados = _get(f"{QD_URL}/gazettes", params=params, timeout=60).json()
+        try:
+            dados = _get_com_repeticao(f"{QD_URL}/gazettes", params=params, timeout=60).json()
+        except (FonteError, ValueError) as exc:
+            falhas.append(str(exc))
+            if not saida:
+                break  # API fora do ar: não insiste nos demais lotes
+            continue
         for o in parse_gazettes(dados):
             saida.setdefault(o.chave, o)
+    if falhas:
+        raise FonteError(f"{falhas[0]} ({len(falhas)} de {len(lotes)} consultas falharam)", list(saida.values()))
     return list(saida.values())
 
 

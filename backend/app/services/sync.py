@@ -361,6 +361,7 @@ def _buscar_externas(db, run: SyncRun, filtro: PreFiltro, perfil: PerfilBusca, t
             lotes.append(("diários oficiais", fontes_externas.buscar_diarios(termos, perfil.ufs or None)))
         except fontes_externas.FonteError as exc:
             falhas += 1
+            lotes.append(("diários oficiais", exc.itens))
             _log(db, run, f"Diários oficiais indisponíveis: {exc}")
     for fonte in perfil.fontes_web or []:
         nome = fonte.get("nome") or fonte.get("url")

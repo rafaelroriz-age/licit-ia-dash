@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.fontes_externas import buscar_diarios as buscar_diarios_real  # noqa: E402, F401
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

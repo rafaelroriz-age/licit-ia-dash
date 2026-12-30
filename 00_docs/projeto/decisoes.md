@@ -170,7 +170,7 @@ Adotar a alternativa 2 (`backend/app/services/fontes_externas.py`). Itens novos 
 ### Consequencias
 
 - Beneficio: cobre avisos fora do PNCP e páginas que o cliente já acompanha à mão.
-- Risco: aviso de diário não tem exigências de habilitação nem, às vezes, data de sessão; leitura de página é heurística e pode trazer ruído ou perder itens quando o site muda; em 27/12/2026 a API do Querido Diário recusou a conexão TLS a partir de dois ambientes de teste.
+- Risco: aviso de diário não tem exigências de habilitação nem, às vezes, data de sessão; leitura de página é heurística e pode trazer ruído ou perder itens quando o site muda; em 27/12/2026 a API do Querido Diário recusou a conexão TLS a partir de dois ambientes de teste. Causa confirmada em 30/12/2026: a API mudou para `api.queridodiario.org.br` e o endereço antigo (`.ok.org.br`) deixou de aceitar TLS.
 - Mitigacao: falha em outra fonte deixa a busca "parcial", nunca derruba o PNCP; aviso sem data sai do painel após 30 dias sem decisão; resultados de outras fontes ficam separados no filtro "Outras fontes" e só entram em "Aderentes" após análise do edital completo.
 
 ### Dados enviados a terceiros
