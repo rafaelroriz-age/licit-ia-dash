@@ -207,6 +207,8 @@ async def enviar_arquivo(
     if not pdf.eh_pdf(dados):
         raise HTTPException(415, "Envie um PDF")
     texto, _, _ = extrair_texto_pdf(dados, get_settings().max_paginas_ocr_edital)
+    # A leitura do PDF demora: relê o estado atual para cancelar uma análise iniciada nesse intervalo.
+    db.refresh(e, with_for_update=True)
     e.texto_edital = recortar_trechos(texto)
     e.documento_analisado = arquivo.filename
     e.analise_parcial = False
