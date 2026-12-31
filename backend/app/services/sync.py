@@ -294,6 +294,8 @@ def _executar(run_id: int, dono: str) -> None:
                 e_antes = db.get(Edital, edital_id)
                 if not e_antes or e_antes.status_usuario == "descartado" or e_antes.status_analise != "aguardando":
                     continue
+                if jobs.tem_job_ativo(db, "analise", edital_id):
+                    continue  # pedido na tela: o trabalho dele sabe se usa o PDF enviado ou o do PNCP
                 titulo_edital = (e_antes.objeto or e_antes.titulo or "")[:80]
                 manual = e_antes.fonte == "manual"
                 _log(db, run, f"Validando com IA {i} de {len(fila)}: {titulo_edital}")

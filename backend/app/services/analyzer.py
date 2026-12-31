@@ -327,6 +327,12 @@ def analisar_edital(edital_id: int, baixar_documentos: bool = True, dono: str | 
                 except fontes_externas.FonteError as exc:
                     log.warning("PDF da página de origem indisponível: %s", exc)
                     e.analise_parcial = True
+            # O download demora: se o usuário enviou outro documento nesse meio tempo, vale o dele.
+            db.flush()
+            if not _ainda_reservado(db, e, dono):
+                db.rollback()
+                log.info("Documento baixado para o edital %s descartado: outro trabalho assumiu", edital_id)
+                return False
             db.commit()
 
             if e.fonte == "manual" and e.texto_edital:
